@@ -1,8 +1,16 @@
 # 更新历史
 
 本页记录产品行为变化、升级方式和验收边界；发布状态与构建成功分开记录。
-浏览器扩展版本可独立于 Python 包版本。本次发布进度见 [1.0.1 记录](release-1.0.1.md)，此前发布验证见 [0.4.21](release-0.4.21.md)，
+浏览器扩展版本可独立于 Python 包版本。本次发布进度见 [1.0.2 记录](release-1.0.2.md)，上一版见 [1.0.1](release-1.0.1.md)，此前发布验证见 [1.0.0](release-1.0.0.md)、[0.4.21](release-0.4.21.md)，
 先前的更新提醒修复见 [0.4.14 测试记录](release-0.4.14.md)。
+
+## 1.0.2 — 2026-12-07（Python 包、GitHub Release 与跨平台安装引导）
+
+- 修复全局或 PEP 668 受管 Python（如 macOS Homebrew Python、Windows 全局 Python）执行 `saygo setup` 时无条件运行 `pip install` 报错并绑定全局解释器的问题：检测到非虚拟环境时自动建立独立托管 `venv`，不修改或绑定全局 Python。
+- 虚拟环境（`pipx` / `uv tool` / `venv`）保留 `package` 模式绑定；已满足平台与可选 extras 依赖时跳过重复 `pip install`，仅缺依赖时在虚拟环境内补齐。
+- 新增 `install.sh`（macOS/Linux/WSL）与 `install.ps1`（Windows PowerShell）一键隔离安装引导，以及托管模式用户级 `saygo` / `saygo-mcp` 启动器和 `active-python.txt` 运行时跟随；保留非托管同名命令，卸载仅移除自身启动器与 `PATH` 条目。
+- 官网新增 `macOS / Linux` 与 `Windows` 安装命令切换并同步静态引导脚本与安装文档。
+- 基于最新 `origin/main`（含 `1.0.1` 全部提交）将 Python 包、分发元数据、本地桥与两个客户端插件清单升至 `1.0.2`；浏览器扩展未改动保持 `1.0.0`。本地测试、打包与发布核验见[本版记录](release-1.0.2.md)。
 
 ## 1.0.1 — 2026-11-11（PyPI 已发布）
 
