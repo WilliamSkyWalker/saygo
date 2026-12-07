@@ -368,7 +368,7 @@
 
 | 编号 | 验收需求 | 实现状态 |
 | --- | --- | --- |
-| INSTALL-001 | pipx 安装包后 setup 绑定同一 Python 环境，升级后重启客户端加载新包。 | 已有实现 |
+| INSTALL-001 | 虚拟环境（pipx / uv / venv）安装包后 setup 绑定同一隔离环境，依赖已满足时跳过重复 pip 安装；全局/PEP 668 解释器执行 setup 时自动建立独立托管 venv，不修改或绑定全局 Python。 | 已有实现 |
 | INSTALL-002 | 旧复制运行时安装需一次迁移；package 模式不得回落源码 checkout 或 managed 指针。 | 已有实现 |
 | INSTALL-003 | 支持 Codex/Claude/Qoder/QoderCN CLI，客户端共用操作 Skill。 | 已有实现 |
 | INSTALL-004 | 安装自动检测客户端，也支持显式选择；prepare-only 不修改用户注册。 | 已有实现 |
@@ -381,6 +381,7 @@
 | INSTALL-011 | 安装可选 chrome/edge/none、mobile 依赖、Playwright 浏览器、配置引用和独立根目录；未选组件不得强制下载。来源：`scripts/install_agent_plugin.py`。 | 已有实现 |
 | INSTALL-012 | 包安装入口与开发源码入口分开，插件 launcher 在客户端缓存目录外也能定位 runtime，不依赖源码相对路径。来源：`saygo/setup.py`、`plugins/saygo-device/scripts/saygo_mcp.py`。 | 已有实现 |
 | INSTALL-013 | 客户端安装生成对应 MCP/Skill/命令入口；Claude marketplace 兼容入口保留，更新后客户端需重启加载。来源：`scripts/install_agent_plugin.py`、`plugins/saygo-device`。 | 已有实现；实际客户端加载另验 |
+| INSTALL-014 | 跨平台一键安装引导（macOS/Linux `install.sh`、Windows `install.ps1`、`install_saygo.py`）与托管模式生成 `saygo`/`saygo-mcp` 用户级启动器并跟随激活运行时；不覆盖非托管同名命令，卸载仅清理自身启动器与 PATH 条目。来源：`scripts/install.sh`、`scripts/install.ps1`、`scripts/install_agent_plugin.py`。 | 已有实现 |
 
 <a id="update"></a>
 

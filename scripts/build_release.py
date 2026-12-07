@@ -28,7 +28,8 @@ def source_files():
         for path in sorted((ROOT / directory).rglob('*')):
             if path.is_file() and '__pycache__' not in path.parts and (path.suffix in allowed or path.name == 'LICENSE'):
                 yield path
-    for name in ('install_agent_plugin.py', 'install_saygo.py', 'build_release.py', 'build_desktop.py', 'package_desktop.py',
+    for name in ('install_agent_plugin.py', 'install_saygo.py', 'install.sh', 'install.ps1',
+                 'build_release.py', 'build_desktop.py', 'package_desktop.py',
                  'desktop_windows.spec', 'check_desktop_build.py'):
         yield ROOT / 'scripts' / name
 

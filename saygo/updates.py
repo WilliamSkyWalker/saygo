@@ -275,6 +275,13 @@ def activate(root, selected):
             Path(temporary).unlink(missing_ok=True)
     write(root/'previous-runtime.json', {'python': installed['python'], 'version': installed['version']})
     write(root/'active-runtime.json', selected)
+    fd, temporary = tempfile.mkstemp(dir=root, prefix='.python-')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as stream:
+            stream.write(selected['python'] + '\n')
+        os.replace(temporary, root/'active-python.txt')
+    finally:
+        Path(temporary).unlink(missing_ok=True)
     (root/'pending-runtime.json').unlink(missing_ok=True)
 
 

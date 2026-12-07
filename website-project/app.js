@@ -2,10 +2,12 @@
 const config = window.siteConfig || {};
 const { t } = window.siteI18n;
 const clients = document.querySelectorAll("[data-client]");
+const systems = document.querySelectorAll("[data-os]");
 const command = document.querySelector("#install-command");
 const copyButton = document.querySelector("#copy-command");
 const copyStatus = document.querySelector("#copy-status");
 let selectedClient = "codex";
+let selectedOs = /Win/i.test((typeof navigator !== "undefined" && (navigator.platform || navigator.userAgent)) || "") ? "windows" : "unix";
 let copyTimer;
 let commandRevision = 0;
 function resetCopy() {
@@ -15,18 +17,28 @@ function resetCopy() {
 }
 function updateCommand() {
   commandRevision += 1;
-  const setup = `saygo setup --client ${selectedClient}`;
-  command.textContent = config.installMode === "pypi"
-    ? `pipx install "saygo-agent-control[mcp]"\n${setup}`
-    : `git clone https://github.com/WilliamSkyWalker/saygo.git\ncd saygo\npipx install "./[mcp]"\n${setup}`;
+  const fromRelease = config.installMode !== "source";
+  if (fromRelease) {
+    command.textContent = selectedOs === "windows"
+      ? `& ([scriptblock]::Create((irm https://saygo.work/install.ps1))) --client ${selectedClient}`
+      : `curl -fsSL https://saygo.work/install.sh | sh -s -- --client ${selectedClient}`;
+  } else {
+    const py = selectedOs === "windows" ? "py -3" : "python3";
+    command.textContent = `git clone https://github.com/WilliamSkyWalker/saygo.git\ncd saygo\n${py} scripts/install_development.py`;
+  }
   clients.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.client === selectedClient)));
+  systems.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.os === selectedOs)));
+  updateInstallText();
   resetCopy();
 }
 function updateInstallText() {
-  const fromPyPI = config.installMode === "pypi";
-  document.querySelector("#install-requirements").textContent = fromPyPI ? "Python 3.10+ · pipx" : "Python 3.10+ · pipx · Git";
-  document.querySelector("#setup-requirements").textContent = t(fromPyPI ? "setupRequirementsPypi" : "setupRequirementsSource");
-  document.querySelector("#install-mode-note").textContent = t(fromPyPI ? "installNotePypi" : "installNoteSource");
+  const fromRelease = config.installMode !== "source";
+  const osBadge = selectedOs === "windows" ? "Windows PowerShell" : "macOS / Linux / WSL";
+  document.querySelector("#install-requirements").textContent = fromRelease
+    ? `Python 3.10+ · ${osBadge}`
+    : `Python 3.10+ · Git · ${osBadge}`;
+  document.querySelector("#setup-requirements").textContent = t(fromRelease ? "setupRequirementsPypi" : "setupRequirementsSource");
+  document.querySelector("#install-mode-note").textContent = t(fromRelease ? "installNotePypi" : "installNoteSource");
 }
 updateInstallText();
 document.querySelector("#site-language").addEventListener("change", event => {
@@ -38,6 +50,10 @@ document.querySelector("#site-language").addEventListener("change", event => {
 updateCommand();
 clients.forEach(button => button.addEventListener("click", () => {
   selectedClient = button.dataset.client;
+  updateCommand();
+}));
+systems.forEach(button => button.addEventListener("click", () => {
+  selectedOs = button.dataset.os;
   updateCommand();
 }));
 copyButton.addEventListener("click", async () => {

@@ -43,6 +43,269 @@ def write_json(path, value):
         Path(temporary).unlink(missing_ok=True)
 
 
+def write_text_atomic(path, text, executable=False, newline='\n'):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix='.saygo-')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8', newline=newline) as stream:
+            stream.write(text)
+        if executable and os.name != 'nt':
+            os.chmod(temporary, 0o755)
+        os.replace(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
+def default_root():
+    override = os.environ.get('SAYGO_INSTALL_ROOT')
+    return Path(override).expanduser() if override else Path.home() / '.local/share/saygo/agent-plugin'
+
+
+def default_bin_dir(use_nt=None):
+    if os.environ.get('SAYGO_BIN_DIR'):
+        return Path(os.environ['SAYGO_BIN_DIR']).expanduser().resolve()
+    nt = (os.name == 'nt') if use_nt is None else use_nt
+    if nt:
+        local = Path(os.environ['LOCALAPPDATA']) if os.environ.get('LOCALAPPDATA') else (Path.home() / 'AppData/Local')
+        return (local / 'Saygo/bin').resolve()
+    return (Path.home() / '.local/bin').resolve()
+
+
+def _sh_quote(value):
+    return "'" + str(value).replace("'", "'\"'\"'") + "'"
+
+
+def render_posix_shim(root, python, module):
+    owner = str(Path(root).resolve())
+    return (
+        '#!/bin/sh\n'
+        '# Managed by Saygo installer\n'
+        f'# Saygo-Owner: {owner}\n'
+        f'SAYGO_INSTALL_ROOT={_sh_quote(owner)}\n'
+        'export SAYGO_INSTALL_ROOT\n'
+        'SAYGO_PYTHON=""\n'
+        'if [ -f "$SAYGO_INSTALL_ROOT/active-python.txt" ]; then\n'
+        '  IFS= read -r SAYGO_PYTHON < "$SAYGO_INSTALL_ROOT/active-python.txt" || true\n'
+        '  SAYGO_PYTHON=$(printf "%s" "$SAYGO_PYTHON" | tr -d "\\r")\n'
+        'fi\n'
+        'if [ -z "$SAYGO_PYTHON" ] || [ ! -x "$SAYGO_PYTHON" ]; then\n'
+        f'  SAYGO_PYTHON={_sh_quote(python)}\n'
+        'fi\n'
+        f'exec "$SAYGO_PYTHON" -m {module} "$@"\n'
+    )
+
+
+def render_windows_cmd_shim(root, python, module):
+    owner = str(Path(root).resolve())
+    return '\r\n'.join([
+        '@echo off',
+        'REM Managed by Saygo installer',
+        f'REM Saygo-Owner: {owner}',
+        'setlocal',
+        f'set "SAYGO_INSTALL_ROOT={owner}"',
+        'set "SAYGO_PYTHON="',
+        'if exist "%SAYGO_INSTALL_ROOT%\\active-python.txt" (',
+        '  set /p SAYGO_PYTHON=<"%SAYGO_INSTALL_ROOT%\\active-python.txt"',
+        ')',
+        f'if not defined SAYGO_PYTHON set "SAYGO_PYTHON={python}"',
+        f'if not exist "%SAYGO_PYTHON%" set "SAYGO_PYTHON={python}"',
+        f'"%SAYGO_PYTHON%" -m {module} %*',
+        'exit /b %ERRORLEVEL%',
+        '',
+    ])
+
+
+def _is_owned_shim(path, owner):
+    path = Path(path)
+    if path.is_symlink() or not path.is_file():
+        return False
+    try:
+        text = path.read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return False
+    return 'Managed by Saygo installer' in text and f'Saygo-Owner: {owner}' in text
+
+
+def _can_write_shim(path, owner):
+    path = Path(path)
+    if path.is_symlink():
+        return not path.exists()
+    if not path.exists():
+        return True
+    return _is_owned_shim(path, owner)
+
+
+def _norm_win_path(value):
+    return os.path.normcase(str(value).strip().rstrip('\\/'))
+
+
+def _path_contains(entries, target, use_nt=None):
+    nt = (os.name == 'nt') if use_nt is None else use_nt
+    if nt:
+        wanted = _norm_win_path(target)
+        return any(_norm_win_path(item) == wanted for item in entries if item.strip())
+    wanted = Path(target).expanduser().resolve()
+    for item in entries:
+        if not item.strip():
+            continue
+        try:
+            if Path(item).expanduser().resolve() == wanted:
+                return True
+        except OSError:
+            if item.rstrip('/') == str(wanted).rstrip('/'):
+                return True
+    return False
+
+
+def _add_windows_user_path(bin_dir):
+    import winreg
+    target = str(Path(bin_dir).resolve())
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment', 0,
+                        winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE) as key:
+        try:
+            current, kind = winreg.QueryValueEx(key, 'Path')
+        except FileNotFoundError:
+            current, kind = '', winreg.REG_EXPAND_SZ
+        entries = [item for item in current.split(';') if item.strip()]
+        if _path_contains(entries, target, use_nt=True):
+            return None
+        updated = ';'.join([*entries, target]) if entries else target
+        winreg.SetValueEx(key, 'Path', 0,
+                          kind if kind in (winreg.REG_SZ, winreg.REG_EXPAND_SZ) else winreg.REG_EXPAND_SZ,
+                          updated)
+    try:
+        import ctypes
+        ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001A, 0, 'Environment', 0x0002, 1000, None)
+    except Exception:
+        pass
+    return target
+
+
+def _remove_windows_user_path(target):
+    if os.name != 'nt' or not target:
+        return
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment', 0,
+                            winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE) as key:
+            current, kind = winreg.QueryValueEx(key, 'Path')
+            wanted = _norm_win_path(target)
+            entries = [item for item in current.split(';') if item.strip() and _norm_win_path(item) != wanted]
+            if len(entries) != len([item for item in current.split(';') if item.strip()]):
+                winreg.SetValueEx(key, 'Path', 0, kind, ';'.join(entries))
+    except OSError:
+        pass
+
+
+def _select_posix_profile():
+    home = Path.home()
+    shell = Path(os.environ.get('SHELL', '')).name
+    if shell == 'zsh' or (sys.platform == 'darwin' and not shell):
+        return home / '.zshrc'
+    if shell == 'bash':
+        if sys.platform == 'darwin' and (home / '.bash_profile').exists() and not (home / '.bashrc').exists():
+            return home / '.bash_profile'
+        return home / '.bashrc'
+    return home / '.profile'
+
+
+def configure_cli_path(bin_dir, modify_path=True):
+    bin_dir = Path(bin_dir).resolve()
+    metadata = {'bin_dir': str(bin_dir)}
+    current_entries = os.environ.get('PATH', '').split(os.pathsep)
+    in_current_path = _path_contains(current_entries, bin_dir)
+    if not in_current_path:
+        os.environ['PATH'] = str(bin_dir) + (os.pathsep + os.environ['PATH'] if os.environ.get('PATH') else '')
+    if not modify_path:
+        return metadata
+    if os.name == 'nt':
+        added = _add_windows_user_path(bin_dir)
+        if added:
+            metadata['added_user_path'] = added
+        return metadata
+    profile = _select_posix_profile()
+    existing = profile.read_text(encoding='utf-8', errors='replace') if profile.is_file() else ''
+    home_local = (Path.home() / '.local/bin').resolve()
+    expr = '$HOME/.local/bin' if bin_dir == home_local else str(bin_dir).replace('\\', '\\\\').replace('"', '\\"').replace('$', '\\$').replace('`', '\\`')
+    line = f'export PATH="{expr}:$PATH" # Managed by Saygo installer\n'
+    markers = [str(bin_dir), line.strip()]
+    if bin_dir == home_local:
+        markers.extend(['$HOME/.local/bin', '${HOME}/.local/bin', '~/.local/bin'])
+    if not any(marker in existing for marker in markers):
+        prefix = '\n' if existing and not existing.endswith('\n') else ''
+        write_text_atomic(profile, existing + prefix + line)
+        metadata['path_profile'] = str(profile)
+        metadata['path_line'] = line
+    if not in_current_path:
+        print(f'Added {bin_dir} to {profile.name}. For this shell, run: export PATH="{expr}:$PATH"', flush=True)
+    return metadata
+
+
+def unconfigure_cli_path(record):
+    if record.get('added_user_path'):
+        _remove_windows_user_path(record['added_user_path'])
+    profile_path = record.get('path_profile')
+    line = record.get('path_line')
+    if profile_path and line:
+        profile = Path(profile_path)
+        if profile.is_file():
+            text = profile.read_text(encoding='utf-8', errors='replace')
+            if text.count(line) == 1:
+                write_text_atomic(profile, text.replace(line, '', 1))
+
+
+def install_cli_shims(root, python, bin_dir=None, modify_path=True):
+    root = Path(root).resolve()
+    owner = str(root)
+    write_text_atomic(root / 'active-python.txt', f'{python}\n')
+    explicit_bin = bin_dir or os.environ.get('SAYGO_BIN_DIR')
+    if explicit_bin:
+        target_bin = Path(explicit_bin).expanduser().resolve()
+    elif root == default_root().expanduser().resolve():
+        target_bin = default_bin_dir()
+    else:
+        target_bin = (root / 'bin').resolve()
+        modify_path = False
+    target_bin.mkdir(parents=True, exist_ok=True)
+    installed_shims = []
+    commands = (('saygo', 'saygo.cli'), ('saygo-mcp', 'saygo.mcp.server'))
+    for name, module in commands:
+        posix_path = target_bin / name
+        candidates = [(posix_path, render_posix_shim(root, python, module), True, '\n')]
+        if os.name == 'nt':
+            candidates.insert(0, (target_bin / f'{name}.cmd', render_windows_cmd_shim(root, python, module), False, ''))
+        for shim_path, content, executable, newline in candidates:
+            if not _can_write_shim(shim_path, owner):
+                print(f'Warning: leaving existing unmanaged command unchanged: {shim_path}', file=sys.stderr)
+                continue
+            if shim_path.is_symlink():
+                shim_path.unlink(missing_ok=True)
+            write_text_atomic(shim_path, content, executable=executable, newline=newline)
+            installed_shims.append(str(shim_path))
+    metadata = {'cli_shims': installed_shims, 'bin_dir': str(target_bin)}
+    if installed_shims:
+        metadata.update(configure_cli_path(target_bin, modify_path=modify_path))
+        resolved = shutil.which('saygo')
+        if resolved:
+            try:
+                if Path(resolved).resolve().parent != target_bin:
+                    print(f'Warning: {resolved} precedes {target_bin} on PATH; remove the older global saygo binary or place {target_bin} earlier in PATH.',
+                          file=sys.stderr)
+            except OSError:
+                pass
+    return metadata
+
+
+def uninstall_cli_shims(root, record):
+    owner = str(Path(root).resolve())
+    for raw in record.get('cli_shims', []):
+        shim = Path(raw)
+        if _is_owned_shim(shim, owner):
+            shim.unlink(missing_ok=True)
+    unconfigure_cli_path(record)
+
+
 def client_directory(client):
     defaults = {'codex':'.codex', 'claude':'.claude', 'qoder':'.qoder', 'qodercn':'.qoder-cn'}
     variables = {'codex':'CODEX_HOME', 'claude':'CLAUDE_CONFIG_DIR', 'qoder':'QODER_CONFIG_DIR', 'qodercn':'QODERCN_CONFIG_DIR'}
@@ -271,13 +534,86 @@ def fingerprint(source, extras):
     return digest.hexdigest()[:16]
 
 
+INSPECT_PACKAGE_PYTHON = """
+import importlib.metadata as m, importlib.util as u, json, pathlib, sys
+extras = json.loads(sys.argv[1])
+dist = m.distribution("saygo-agent-control")
+direct = json.loads(dist.read_text("direct_url.json") or "{}")
+assert not direct.get("dir_info", {}).get("editable"), "Editable install is development-only"
+import saygo
+assert (pathlib.Path(saygo.__file__).parent / "_setup_source.zip").is_file(), "Release package required"
+in_venv = (sys.prefix != getattr(sys, "base_prefix", sys.prefix) or hasattr(sys, "real_prefix"))
+managed = (pathlib.Path(sys.prefix) / "ready.json").is_file()
+try:
+    from packaging.requirements import Requirement
+except ImportError:
+    try:
+        from pip._vendor.packaging.requirements import Requirement
+    except ImportError:
+        Requirement = None
+def available(name):
+    try:
+        return u.find_spec(name) is not None
+    except (ImportError, ValueError):
+        return False
+satisfied = available("PIL") and Requirement is not None
+if satisfied:
+    for raw in (dist.requires or []):
+        req = Requirement(raw)
+        if req.marker and not any(req.marker.evaluate({"extra": extra}) for extra in ("", *extras)):
+            continue
+        try:
+            found = m.distribution(req.name)
+        except m.PackageNotFoundError:
+            satisfied = False
+            break
+        if req.specifier and not req.specifier.contains(found.version, prereleases=True):
+            satisfied = False
+            break
+modules = {"mcp": ("mcp",), "browser": ("playwright",), "mobile": ("appium", "uiautomator2")}
+if sys.platform == "darwin":
+    modules["mac"] = ("pyautogui", "Quartz", "Cocoa", "ApplicationServices")
+elif sys.platform == "win32":
+    modules["windows"] = ("pyautogui", "win32api")
+if satisfied:
+    for extra in extras:
+        if not all(available(mod) for mod in modules.get(extra, ())):
+            satisfied = False
+            break
+print(json.dumps({
+    "version": dist.version,
+    "prefix": sys.prefix,
+    "in_venv": in_venv,
+    "managed_runtime": managed,
+    "extras_satisfied": satisfied,
+}))
+"""
+
+
+def inspect_package_python(python, source, root, extras):
+    info = json.loads(subprocess.check_output(
+        [str(python), '-I', '-c', INSPECT_PACKAGE_PYTHON, json.dumps(list(extras))],
+        text=True).strip())
+    expected_version = json.loads((source / 'distribution/release.json').read_text())['version']
+    if info['version'] != expected_version:
+        raise ValueError('Package version and setup resources differ')
+    prefix = Path(info['prefix']).resolve()
+    in_managed_tree = any(
+        prefix.is_relative_to(candidate.resolve())
+        for candidate in (root / 'runtimes', root / 'updates')
+        if candidate.exists()
+    )
+    info['is_managed'] = bool(info['managed_runtime'] or in_managed_tree)
+    return info
+
+
 def prepare_runtime(source, root, extras):
     runtime = root / 'runtimes' / fingerprint(source, extras)
     python = runtime / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
     ready = runtime / 'ready.json'
     if not ready.exists():
         # A failed installation is retried; no readiness marker is written on failure.
-        venv.EnvBuilder(with_pip=False).create(runtime)
+        venv.EnvBuilder(with_pip=False, clear=True).create(runtime)
         if importlib.util.find_spec('pip'):
             pip = [sys.executable, '-m', 'pip', '--python', str(python)]
         else:
@@ -349,7 +685,9 @@ def main(argv=None):
     parser.add_argument('--source', help='Explicit source checkout (development only)')
     parser.add_argument('--package-python', help=argparse.SUPPRESS)
     parser.add_argument('--archive', help='Local source ZIP, checked against this release installer SHA256')
-    parser.add_argument('--root', type=Path, default=Path.home() / '.local/share/saygo/agent-plugin')
+    parser.add_argument('--root', type=Path, default=None)
+    parser.add_argument('--bin-dir', type=Path, help='Directory for managed saygo CLI launchers')
+    parser.add_argument('--no-modify-path', action='store_true', help='Do not add the managed CLI directory to user PATH profiles')
     parser.add_argument('--mobile', action='store_true', help='Also install mobile Python dependencies')
     parser.add_argument('--install-browser', action='store_true', help='Download Chromium for Playwright')
     parser.add_argument('--prepare-only', action='store_true', help='Build runtime and plugins without changing client configuration')
@@ -376,6 +714,8 @@ def main(argv=None):
         args.config_file = args.config_file.expanduser().resolve()
         if not args.config_file.is_file():
             parser.error('--config-file must point to an existing file')
+    if args.root is None:
+        args.root = default_root()
     if args.uninstall:
         return uninstall(args.root.expanduser().resolve())
     candidates = ('codex', 'claude', 'qoder', 'qodercn')
@@ -415,23 +755,21 @@ def main(argv=None):
         with tempfile.TemporaryDirectory(prefix='saygo-install-') as temporary:
             source = source_root(args.source, Path(temporary), args.archive)
             extra_string = ','.join(extras)
+            use_package_python = False
             if args.package_python:
-                python = Path(args.package_python).expanduser().absolute()
-                # Refuse a checkout/editable package as a global user runtime.
-                code = ('import json, pathlib, importlib.metadata as m; '
-                        'd=m.distribution("saygo-agent-control"); '
-                        'u=json.loads(d.read_text("direct_url.json") or "{}"); '
-                        'assert not u.get("dir_info", {}).get("editable"), "Editable install is development-only"; '
-                        'import saygo, mcp; '
-                        'assert (pathlib.Path(saygo.__file__).parent/"_setup_source.zip").is_file(), "Release package required"; '
-                        'print(d.version)')
-                installed_version = subprocess.check_output([str(python), '-I', '-c', code], text=True).strip()
-                expected_version = json.loads((source/'distribution/release.json').read_text())['version']
-                if installed_version != expected_version:
-                    raise ValueError('Package version and setup resources differ')
-                if len(extras) > 1:
-                    run([python, '-m', 'pip', 'install', '--disable-pip-version-check',
-                         f'saygo-agent-control[{extra_string}]=={installed_version}'])
+                candidate_python = Path(args.package_python).expanduser().absolute()
+                package_info = inspect_package_python(candidate_python, source, root, extras)
+                if package_info['in_venv'] and not package_info['is_managed']:
+                    use_package_python = True
+                    python = candidate_python
+                    if not package_info['extras_satisfied']:
+                        run([python, '-m', 'pip', 'install', '--disable-pip-version-check',
+                             f"saygo-agent-control[{extra_string}]=={package_info['version']}"])
+                else:
+                    if not package_info['in_venv']:
+                        print('Global Python environment detected; preparing an isolated Saygo runtime '
+                              'instead of modifying or binding global packages.', flush=True)
+                    python = prepare_runtime(source, root, extra_string)
             else:
                 python = prepare_runtime(source, root, extra_string)
             if args.install_browser:
@@ -446,12 +784,22 @@ def main(argv=None):
                       'version': release['version'], 'extension_id': extension_id,
                       'config_file': str(config_file) if config_file else None,
                       'mobile': args.mobile, 'install_browser': args.install_browser}
-            record['runtime_mode'] = 'package' if args.package_python else 'managed'
+            record['runtime_mode'] = 'package' if use_package_python else 'managed'
+            if not use_package_python and not args.prepare_only:
+                for preserved in ('cli_shims', 'bin_dir', 'added_user_path', 'path_profile', 'path_line'):
+                    if preserved in previous:
+                        record[preserved] = previous[preserved]
             record['browser'] = args.browser
             spec = importlib.util.spec_from_file_location('saygo_update_metadata', source/'saygo/updates.py')
             updater = importlib.util.module_from_spec(spec); spec.loader.exec_module(updater)
             record['compatibility'] = updater.compatibility(source)
             if not args.prepare_only:
+                if record['runtime_mode'] == 'managed':
+                    record.update(install_cli_shims(root, python, bin_dir=args.bin_dir,
+                                                    modify_path=not args.no_modify_path))
+                elif previous.get('cli_shims'):
+                    uninstall_cli_shims(root, previous)
+                    (root / 'active-python.txt').unlink(missing_ok=True)
                 if args.browser != 'none':
                     command = [str(python), '-I', '-m', 'saygo.integrations.browser_setup',
                                '--extension-id', extension_id, '--browser', args.browser, '--save-default']
@@ -509,6 +857,9 @@ def uninstall(root):
         default = Path(os.environ.get('SAYGO_HOME_DIR', Path.home()/'.saygo')) / 'browser-bridge.json'
         if default.exists() and json.loads(default.read_text()).get('directory') == record['bridge']['directory']:
             default.unlink()
+    uninstall_cli_shims(root, record)
+    for key in ('cli_shims', 'added_user_path', 'path_profile', 'path_line'):
+        record.pop(key, None)
     record['uninstalled'] = True
     write_json(root / 'installation.json', record)
     print('Registrations removed. Sessions, runtimes and extension files preserved. Remove the extension in your browser.')

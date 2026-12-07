@@ -1,4 +1,4 @@
-<!doctype html>
+ <!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
@@ -71,23 +71,23 @@
   </section>
   <section class="quickstart" id="quickstart" aria-labelledby="quickstart-title">
     <div class="wrap">
-      <div class="section-heading"><div><p class="eyebrow" data-i18n="quickstartLabel">浏览器快速接入</p><h2 id="quickstart-title" data-i18n="quickstartTitle">安装正式版，连接你的工具。</h2></div><p data-i18n-html="quickstartIntro">从 PyPI 安装 Saygo。<br>选择 AI 客户端，复制对应命令。</p></div>
+      <div class="section-heading"><div><p class="eyebrow" data-i18n="quickstartLabel">浏览器快速接入</p><h2 id="quickstart-title" data-i18n="quickstartTitle">安装正式版，连接你的工具。</h2></div><p data-i18n-html="quickstartIntro">选择操作系统与 AI 客户端，<br>复制一键安装命令。</p></div>
       <div class="install-box" id="install" aria-label="插件安装命令" data-i18n-aria="installLabel">
         <div class="install-controls">
           <div class="client-switch" role="group" aria-label="选择 AI 工具" data-i18n-aria="clientLabel"><button type="button" data-client="codex" aria-pressed="true">Codex</button><button type="button" data-client="claude" aria-pressed="false">Claude Code</button></div>
+          <div class="client-switch" role="group" aria-label="选择操作系统" data-i18n-aria="osLabel"><button type="button" data-os="unix" aria-pressed="true">macOS / Linux</button><button type="button" data-os="windows" aria-pressed="false">Windows</button></div>
         </div>
-        <div class="code-area"><pre tabindex="0" aria-label="安装命令" data-i18n-aria="commandLabel"><code id="install-command">pipx install "saygo-agent-control[mcp]"
-saygo setup --client codex</code></pre></div>
-        <div class="install-bottom"><span id="install-requirements">Python 3.10+ · pipx</span><button class="copy-button" id="copy-command" type="button" data-i18n-html="copy">复制命令 <span aria-hidden="true">⧉</span></button></div>
+        <div class="code-area"><pre tabindex="0" aria-label="安装命令" data-i18n-aria="commandLabel"><code id="install-command">curl -fsSL https://saygo.work/install.sh | sh -s -- --client codex</code></pre></div>
+        <div class="install-bottom"><span id="install-requirements">Python 3.10+ · macOS / Linux / WSL</span><button class="copy-button" id="copy-command" type="button" data-i18n-html="copy">复制命令 <span aria-hidden="true">⧉</span></button></div>
         <p class="sr-only" id="copy-status" role="status" aria-live="polite"></p>
       </div>
-      <noscript><p class="small-note">以上为 Codex 安装命令，其他客户端请查看<a href="https://github.com/WilliamSkyWalker/saygo/blob/main/docs/common/installation.md">安装文档</a>。</p></noscript>
+      <noscript><p class="small-note">以上为 macOS / Linux 下 Codex 安装命令；Windows PowerShell 可运行 <code>&amp; ([scriptblock]::Create((irm https://saygo.work/install.ps1))) --client codex</code>，其他客户端请查看<a href="https://github.com/WilliamSkyWalker/saygo/blob/main/docs/common/installation.md">安装文档</a>。</p></noscript>
       <div class="steps">
-        <article class="step"><span class="step-number">01</span><h3 data-i18n="stepInstall">安装 Saygo</h3><p><span id="setup-requirements" data-i18n="setupRequirementsPypi">准备好 Python 3.10+、pipx 和对应的 AI 客户端，在终端运行安装命令。</span></p><div class="step-detail"><span class="detail-label" data-i18n="installerDoes">接入配置会完成</span><p data-i18n="installerDetail">注册 MCP、设备操作 Skill 与 Chrome 的本地桥，复用已安装的 Saygo 环境。</p></div><a class="text-link" href="#install" data-i18n-html="chooseCopy">选择工具并复制命令 <span aria-hidden="true">↑</span></a></article>
+        <article class="step"><span class="step-number">01</span><h3 data-i18n="stepInstall">安装 Saygo</h3><p><span id="setup-requirements" data-i18n="setupRequirementsPypi">准备好 Python 3.10+ 和对应的 AI 客户端，在终端运行一键安装命令（无需预装 pipx）。</span></p><div class="step-detail"><span class="detail-label" data-i18n="installerDoes">安装脚本会完成</span><p data-i18n="installerDetail">自动创建独立虚拟环境、安装当前系统驱动依赖、将 saygo 加入 PATH，并注册 MCP、设备操作 Skill 与 Chrome 本地桥。</p></div><a class="text-link" href="#install" data-i18n-html="chooseCopy">选择工具并复制命令 <span aria-hidden="true">↑</span></a></article>
         <article class="step"><span class="step-number">02</span><h3 data-i18n="stepConnect">连接你的设备</h3><p data-i18n="connectDetail">在 Chrome 中，从 Chrome 网上应用店安装 Saygo Browser。</p><div class="step-detail"><span class="detail-label" data-i18n="extensionLabel">浏览器扩展</span><p data-i18n-html="extensionDetail"><a href="https://chromewebstore.google.com/detail/ehomcchjfomfkcmbeinlcmpbaamdhfbo">安装 Saygo Browser ↗</a>，打开弹窗点击 <code>Connect local bridge</code>，然后重启 AI 客户端。</p></div><a class="text-link" href="https://github.com/WilliamSkyWalker/saygo/blob/main/docs/README.md" data-i18n-html="deviceDocs">桌面和手机接入说明 <span aria-hidden="true">↗</span></a></article>
         <article class="step"><span class="step-number">03</span><h3 data-i18n="stepPrompt">发出第一条指令</h3><p data-i18n="promptDetail">在新的 AI 会话中描述任务，让它先查看当前界面，再开始操作。</p><div class="step-detail prompt"><span class="detail-label" data-i18n="tryPrompt">试着对 AI 说</span><p data-i18n="prompt">“使用 Saygo 查看已连接的设备，连接我的测试浏览器页面，告诉我屏幕上有什么。”</p></div><span class="step-note" data-i18n="observeFirst">从观察开始，确认连接成功。</span></article>
       </div>
-      <div class="setup-note"><span class="note-label" data-i18n="betaNote">接入前提</span><p><span id="install-mode-note" data-i18n="installNotePypi">通过 pipx 安装，再运行 saygo setup 接入 AI 工具。</span><span data-i18n="platformNote">浏览器按以上步骤接入；桌面另需对应驱动依赖与系统权限，手机需额外工具链。</span><a href="https://github.com/WilliamSkyWalker/saygo/blob/main/docs/README.md" data-i18n="platformDocs">查看各平台接入指南 ↗</a></p></div>
+      <div class="setup-note"><span class="note-label" data-i18n="betaNote">接入前提</span><p><span id="install-mode-note" data-i18n="installNotePypi">一键脚本使用独立虚拟环境，不修改全局 Python；也可使用 pipx 或 uv tool 安装。</span><span data-i18n="platformNote">浏览器与本机桌面驱动依赖随安装自动准备；桌面控制另需授予系统权限，手机需额外工具链。</span><a href="https://github.com/WilliamSkyWalker/saygo/blob/main/docs/README.md" data-i18n="platformDocs">查看各平台接入指南 ↗</a></p></div>
     </div>
   </section>
 </main>

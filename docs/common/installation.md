@@ -2,21 +2,53 @@
 
 [公共文档](README.md) · [需求基线](requirements.md#install)
 
-适用 INSTALL、UPDATE、CONFIG。Saygo 提供 PyPI 包、独立托管安装器和项目开发安装；桌面应用另见[桌面指南](desktop-app.md)。外部 Agent 控制设备无需 Saygo 模型密钥，桌面模型与 QA 则需要各自配置。
+适用 INSTALL、UPDATE、CONFIG。Saygo 推荐使用跨平台一键安装脚本自动准备隔离虚拟环境，也兼容 `pipx` / `uv tool` 的 PyPI 包安装和项目开发安装；桌面应用另见[桌面指南](desktop-app.md)。外部 Agent 控制设备无需 Saygo 模型密钥，桌面模型与 QA 则需要各自配置。
 
-## PyPI 安装
+## 一键隔离安装（推荐：macOS / Windows / Linux / WSL）
 
-准备 Python 3.10+、pipx 和所选客户端 CLI：
+准备 Python 3.10+（含标准库 `venv`）和所选客户端 CLI，无需预装 `pipx` 或修改全局 Python：
+
+macOS / Linux / WSL：
 
 ```sh
+curl -fsSL https://saygo.work/install.sh | sh -s -- --client codex
+# 可选 claude / both（Claude + Codex）/ qoder / qodercn / all / auto
+```
+
+Windows PowerShell：
+
+```powershell
+& ([scriptblock]::Create((irm https://saygo.work/install.ps1))) --client codex
+```
+
+脚本自动寻找本机可用的 Python 3.10+（macOS 自动跳过旧版 3.9 并识别 Homebrew / python.org Python；Windows 支持 `py -3`、`PATH` 及默认安装目录，避开未配置的 Microsoft Store 别名），校验 GitHub Release 发布的版本化安装器与源码归档 SHA256，在 `~/.local/share/saygo/agent-plugin` 下建立独立虚拟环境并按系统安装 `mcp` 及 `mac`/`windows` 驱动依赖。
+
+同时会在用户命令目录（macOS/Linux 为 `~/.local/bin`，Windows 为 `%LOCALAPPDATA%\Saygo\bin`）生成 `saygo` 与 `saygo-mcp` 启动器并配置用户 `PATH`（可用 `--bin-dir` 指定目录、`--no-modify-path` 跳过修改 shell 配置或用户环境变量）。这些启动器跟随当前激活的托管运行时，不会因系统或 Homebrew 升级破坏全局包，也不会覆盖非本安装创建的已有同名命令。
+
+更新与卸载：
+
+```sh
+saygo update --check
+saygo update --apply
+# 或开启空闲启动自动升级：saygo update --auto on
+saygo setup --uninstall
+```
+
+## PyPI 包安装（pipx / uv tool）
+
+若使用 `pipx` 或 `uv tool` 维护独立工具虚拟环境：
+
+```sh
+# macOS 建议一次装齐 [mcp,mac]，原生 Windows 装齐 [mcp,windows]，Linux/WSL 装 [mcp]
 pipx install 'saygo-agent-control[mcp]'
 saygo setup --client codex
-# 可选 claude / both（Claude + Codex）/ qoder / qodercn / all
 ```
 
 默认安装会解析当前兼容的 MCP SDK。若维护环境明确固定 `mcp==1.2.0`，须同时使用兼容的 Pydantic；发布检查验证的组合是 `pydantic==2.13.5`。Pydantic 2.14 删除了该旧 SDK 导入的私有接口，直接组合会在 SDK 导入阶段失败。
 
-无需克隆仓库或手写 MCP 路径。setup 使用包内安装器、插件、共享 Skill 与扩展资源，MCP 直接绑定当前包的 Python 环境；客户端重启后加载工具，MCP 启动不下载依赖。
+无需克隆仓库或手写 MCP 路径。当 `saygo` 运行在 `pipx`、`uv tool` 或用户自建 `venv`（`sys.prefix != sys.base_prefix`）中时，`setup` 直接绑定该虚拟环境解释器：若当前系统所需的 `mcp`、`mac`/`windows` 等依赖已满足则跳过 `pip install`，仅在缺失额外依赖时在该虚拟环境内补齐。
+
+若用户此前通过全局 `pip`（如 macOS Homebrew PEP 668 全局 Python 或 Windows 全局 Python，非虚拟环境）安装了包并执行 `saygo setup`，安装器**不会**向全局解释器执行 `pip install` 或传递 `--break-system-packages`，也不会把 MCP 和浏览器桥绑到全局解释器，而是自动切换为在托管目录自建独立虚拟环境并生成用户级 `saygo` 启动器。
 
 Codex/Claude 使用 `saygo-device@saygo-managed` 插件；Qoder/QoderCN 配置 MCP、Skill 和服务信任。管理文件默认在 `~/.local/share/saygo/agent-plugin`，会话和任务在 `~/.saygo`。可用 `--root PATH` 指定安装目录；`--prepare-only` 只准备文件，不注册客户端或 host。
 
@@ -70,22 +102,22 @@ saygo-mcp --profile device
 
 按需选择 `mobile/windows/mac/desktop/browser/selenium/qa` 依赖。标识为 `saygo`、`saygo-device`、`~/.saygo`，不提供旧品牌兼容别名。不使用 pyenv。`--source` 不再将开发仓库装入全局用户插件；内部 `--package-python` 校验非 editable 发布包，普通用户不需传入。
 
-## 独立 GitHub 安装器
+## 直接调用 Python 引导脚本
 
-此路径准备独立托管运行时，具有与 pipx 不同的更新通道。Python 3.10+ 与客户端已安装时，在可写目录执行：
+不经过 `install.sh` / `install.ps1` 时，也可直接下载并运行纯标准库引导脚本（与一键脚本共享同一托管运行时和 CLI 启动器机制）：
 
 ```sh
-curl -fL https://raw.githubusercontent.com/WilliamSkyWalker/saygo/main/scripts/install_saygo.py -o install-saygo.py && python3 install-saygo.py
+curl -fL https://raw.githubusercontent.com/WilliamSkyWalker/saygo/main/scripts/install_saygo.py -o install-saygo.py && python3 install-saygo.py --channel stable --client codex
 ```
 
 Windows PowerShell：
 
 ```powershell
 Invoke-WebRequest https://raw.githubusercontent.com/WilliamSkyWalker/saygo/main/scripts/install_saygo.py -OutFile install-saygo.py -ErrorAction Stop
-py -3 install-saygo.py
+py -3 install-saygo.py --channel stable --client codex
 ```
 
-默认选择最新发布（含预发布），`--channel stable` 排除预发布，`--check` 只检查。安装器自动检测客户端，可显式 `--client`；其他选项包括 `--mobile`、`--browser edge/none`。
+`install.sh` / `install.ps1` 默认使用 `stable` 通道；直接调用 `install_saygo.py` 未传 `--channel` 时兼容预发布检查，显式 `--channel stable` 排除预发布，`--check` 只检查。安装器自动检测客户端，可显式 `--client`；其他选项包括 `--mobile`、`--browser edge/none`。
 
 版本化安装器校验内嵌源码 ZIP 的 SHA256 后解压；也可将下载的匹配归档传给 `--archive`。依赖仍从 PyPI 获取，不是离线或完全锁定依赖包。WSL 另下载校验和固定的私有 Windows Python，并把扩展放到 Windows 文件系统，不要求用户在 Windows 手装 Python 或 Git。
 

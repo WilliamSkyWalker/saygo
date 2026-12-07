@@ -22,14 +22,23 @@
 
 ### 快速开始
 
-使用外部 Agent 时，准备 **Python 3.10+、pipx 和所选 Agent 客户端 CLI**：
+使用外部 Agent 时，准备 **Python 3.10+（含标准库 `venv`）和所选 Agent 客户端 CLI**，无需预装 `pipx`：
+
+macOS / Linux / WSL：
 
 ```sh
-pipx install 'saygo-agent-control[mcp]'
-saygo setup --client codex
+curl -fsSL https://saygo.work/install.sh | sh -s -- --client codex
 ```
 
-客户端还可选 `claude`、`both`（Claude + Codex）、`qoder`、`qodercn` 或 `all`。Edge 用户在 setup 命令后增加 `--browser edge`；移动端可增加 `--mobile` 安装 Python 依赖，SDK、Appium 和系统权限按各端指南准备。
+Windows PowerShell：
+
+```powershell
+& ([scriptblock]::Create((irm https://saygo.work/install.ps1))) --client codex
+```
+
+安装脚本会创建独立虚拟环境、按系统装齐驱动依赖（macOS 自动含 `mac`，原生 Windows 自动含 `windows`）、将 `saygo` 与 `saygo-mcp` 加入用户 `PATH`，并注册客户端集成与浏览器桥。也可通过 `pipx` 或 `uv tool` 从 PyPI 安装（见[安装指南](common/installation.md)）。
+
+客户端还可选 `claude`、`both`（Claude + Codex）、`qoder`、`qodercn` 或 `all`。Edge 用户在安装参数后增加 `--browser edge`；移动端可增加 `--mobile` 安装 Python 依赖，SDK、Appium 和系统权限按各端指南准备。
 
 浏览器任务还需完成以下步骤：
 
@@ -51,13 +60,16 @@ saygo device screenshot --session web
 
 MCP 和桌面应用的浏览器控制使用扩展；Playwright 用于 CLI/Runtime，Selenium 保留用于 QA。完整步骤见[安装指南](common/installation.md)、[桌面应用](common/desktop-app.md)和[扩展指南](browser-extension/README.md)。
 
-升级 Python 包：
+升级已安装版本：
 
 ```sh
+# 一键脚本托管安装：
+saygo update --apply
+# pipx 包安装：
 pipx upgrade saygo-agent-control
 ```
 
-升级后重启 Agent 客户端。Python 包、桌面应用和浏览器扩展分别分发；包升级不会更新浏览器扩展，普通包升级无需重复 setup，旧安装迁移见安装指南。
+升级后重启 Agent 客户端。Python 运行时、桌面应用和浏览器扩展分别分发；升级运行时不会更新浏览器扩展，旧安装迁移与卸载见[安装指南](common/installation.md)。
 
 ### 文档结构
 
@@ -113,14 +125,23 @@ Visual decisions use screenshots, without supplying UI trees or DOM data to the 
 
 ### Quick start
 
-For an external agent, prepare **Python 3.10+, pipx, and your chosen agent CLI**:
+For an external agent, prepare **Python 3.10+ (with standard `venv`) and your chosen agent CLI** — `pipx` is not required:
+
+macOS / Linux / WSL:
 
 ```sh
-pipx install 'saygo-agent-control[mcp]'
-saygo setup --client codex
+curl -fsSL https://saygo.work/install.sh | sh -s -- --client codex
 ```
 
-Other client choices are `claude`, `both` (Claude + Codex), `qoder`, `qodercn`, and `all`. For Edge, append `--browser edge` to the setup command. For mobile devices, `--mobile` installs Python dependencies; follow the platform guides for SDKs, Appium, and system permissions.
+Windows PowerShell:
+
+```powershell
+& ([scriptblock]::Create((irm https://saygo.work/install.ps1))) --client codex
+```
+
+The installer provisions an isolated virtual environment, installs platform driver dependencies (`mac` on macOS, `windows` on native Windows), adds `saygo` and `saygo-mcp` to your user `PATH`, and configures the client plugin and browser bridge. Installing from PyPI with `pipx` or `uv tool` is also supported (see the [installation guide](common/installation.md)).
+
+Other client choices are `claude`, `both` (Claude + Codex), `qoder`, `qodercn`, and `all`. For Edge, append `--browser edge`. For mobile devices, `--mobile` installs Python dependencies; follow the platform guides for SDKs, Appium, and system permissions.
 
 Browser tasks also require these steps:
 
@@ -142,13 +163,16 @@ Open the screenshot at the returned path before deciding on an action. See [oper
 
 MCP and desktop browser control use the extension. Playwright is available through CLI/Runtime; Selenium remains the QA backend. See the [installation guide](common/installation.md), [desktop guide](common/desktop-app.md), and [extension guide](browser-extension/README.md).
 
-To upgrade the Python package:
+To upgrade Saygo:
 
 ```sh
+# Managed script installation:
+saygo update --apply
+# pipx package installation:
 pipx upgrade saygo-agent-control
 ```
 
-Restart the agent client afterward. The Python package, desktop app, and browser extension are distributed separately; upgrading the package does not update the extension. Routine package upgrades do not require setup again; see the installation guide for migration from older installations.
+Restart the agent client afterward. The Python runtime, desktop app, and browser extension are distributed separately; upgrading the runtime does not update the extension. See the [installation guide](common/installation.md) for migration and uninstallation.
 
 ### Documentation
 
