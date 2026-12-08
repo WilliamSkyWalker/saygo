@@ -1,6 +1,6 @@
 # Saygo 1.0.2：跨平台一键隔离安装与全局 Python setup 修复
 
-Saygo 1.0.2 发布 Python 运行时、托管客户端插件与跨平台一键安装引导脚本（同时包含 `1.0.1` 的浏览器局部动态容忍与 MCP 显式更新确认策略）；浏览器扩展文件未变更，保持 `1.0.0`（遵循 `RELEASE-008`）。原生桌面安装包不在本轮发布范围内。
+Saygo 1.0.2 已公开发布至 [PyPI 1.0.2](https://pypi.org/project/saygo-agent-control/1.0.2/)、[GitHub Release v1.0.2](https://github.com/WilliamSkyWalker/saygo/releases/tag/v1.0.2) 与官网一键安装入口（同时包含 `1.0.1` 的浏览器局部动态容忍与 MCP 显式更新确认策略）；浏览器扩展文件未变更，商店正式分发版本已核实为 `1.0.0`（`PUBLISHED` / 100%）。原生桌面安装包不在本轮发布范围内。
 
 ## 行为变化
 

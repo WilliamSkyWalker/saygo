@@ -29,9 +29,31 @@
 | `python3 scripts/build_release.py` | 成功生成 `saygo-1.0.2.zip`、`install-saygo-1.0.2.py` 及保持 `1.0.0` 的开发/商店扩展 ZIP，白名单与排除规则通过；两个扩展 ZIP 的 SHA256 与 1.0.0 发布产物一致 |
 | 官网 HTML / JS / i18n 检查 | Python `HTMLParser` 标签平衡、19 个唯一 ID、静态资源存在性通过；Node VM 语法、中英文 96 个对称翻译键及客户端/系统/安装模式矩阵 DOM 检查通过；`git diff --check` 通过 |
 
+## 已发布产物与状态
+
+标签 `v1.0.2` 固定指向提交 `d38468e18c2664e6b5afb2cdeccf083695633c65`（功能提交 `833b6f9`），注解标签对象为 `40b2da221d32cd529cf19e44be069302f711305c`。此前误从旧基线创建的 `v1.0.1` GitHub Release 与远端 `v1.0.1` 标签已按用户明确授权删除，原有 `pypi-1.0.1` 标签保留不动。
+
+三项发布/部署工作流全部成功：
+
+- [Python package 发布流程 #47979735987](https://github.com/WilliamSkyWalker/saygo/actions/runs/47979735987)：成功发布至 PyPI。
+- [GitHub Release / 浏览器商店流程 #47979735717](https://github.com/WilliamSkyWalker/saygo/actions/runs/47979735717)：于 2026-12-08 03:33:40 UTC 正式公开 [GitHub Release v1.0.2](https://github.com/WilliamSkyWalker/saygo/releases/tag/v1.0.2)（非草稿、非预发布）；[商店作业](https://github.com/WilliamSkyWalker/saygo/actions/runs/47979735717/job/147185965341)确认浏览器扩展 `1.0.0` 已处于 `PUBLISHED` / 100% 状态，无在审草稿、无警告，跳过重复上传。
+- [官网 Cloudflare Pages 部署 #47979735746](https://github.com/WilliamSkyWalker/saygo/actions/runs/47979735746)：成功部署。通过 `curl` 实测核对 `https://saygo.work/`、`https://saygo.work/install.sh` 与 `https://saygo.work/install.ps1` 与仓库文件逐字节一致，且执行 `curl -fsSL https://saygo.work/install.sh | /bin/sh -s -- --check` 实际解析返回 `Latest Saygo: 1.0.2 (stable)`。
+
+公开 [PyPI 1.0.2](https://pypi.org/project/saygo-agent-control/1.0.2/) 索引确认两个文件均未撤回，已公开下载并核对大小与 SHA256；GitHub Release 六个公开资产摘要如下：
+
+| 渠道 / 文件 | 字节数 | SHA256 |
+| --- | ---: | --- |
+| PyPI / `saygo_agent_control-1.0.2-py3-none-any.whl` | 1,169,488 | `daf6373748a000b8e8b81cc0deaae28a8a7c4858bc7af3732bba8899ecfc08ea` |
+| PyPI / `saygo_agent_control-1.0.2.tar.gz` | 634,896 | `27c26097e71f50bb778a90ee37751576daaf3279165fea4e366ece4d84fc5c2b` |
+| GitHub / `saygo-1.0.2.zip` | 744,082 | `f8e3bf71bdf3e127491fe4b801779f31fc8650c41dfde2ba2a8034f26468ef69` |
+| GitHub / `install-saygo-1.0.2.py` | 42,495 | `6aedf2ef335d58cb3c9b89cc2315acebe445ac36a8eee87d0954ce30986d3a7b` |
+| GitHub / `release-manifest.json` | 578 | `5490f0b4421a1337984ec8b27b68d79a77bd8f0ad3107707a6059055cb1162fb` |
+| GitHub / `SHA256SUMS` | 369 | `cad016122d8bca4c00c5de482831b7569bedab74100da5dbef5413672b0f7706` |
+| GitHub / `saygo-browser-1.0.0-development.zip` | 21,847 | `71a5d94791bd137e65dd85a62f8566b9676500f05263a128f17c952b11e6d0de` |
+| GitHub / `saygo-browser-1.0.0-store.zip` | 21,506 | `9d068ea9d2ff9ce87aa61880761a073cc8d020bd17b61a56a0d994d5ed127a44` |
+
 ## 兼容性与限制
 
 - 现有 `pipx` / `uv tool` / `venv` 环境保留 `package` 模式，升级方式仍为 `pipx upgrade saygo-agent-control`（或 `uv tool upgrade saygo-agent-control`）并重启客户端；一键脚本或托管安装使用 `saygo update --apply`。
-- 浏览器扩展未修改，保持 `1.0.0`；标签发布工作流遇到商店中同版本已处于 `PENDING_REVIEW` 或 `PUBLISHED` 时按 `publish_chrome_store.py` 保护逻辑直接跳过重复提交。
-- 原生 Windows PowerShell 实机执行 `install.ps1` 与注册表 `HKCU\Environment\Path` 修改在本轮通过跨平台单元测试验证，未在原生 Windows 机器实机运行；Linux 持久浏览器安装、Android/iOS 真机及原生桌面包不在本轮新增验收范围。
-- 正式公开产物以标签 `v1.0.2` 触发的 GitHub Actions 构建与 PyPI / GitHub Release / Cloudflare Pages 实际线上核验结果为准。
+- 浏览器扩展未修改，商店线上正式版本已核实为 `1.0.0` `PUBLISHED` / 100%；本轮发布未主动升级当前用户本机安装、未重载浏览器扩展或断开在线 native host。
+- 云端工作流仅执行构建、上传和部署，不含云端测试。原生 Windows PowerShell 实机执行 `install.ps1` 与注册表 `HKCU\Environment\Path` 修改在本轮通过跨平台单元测试验证，未在原生 Windows 机器实机运行；Linux 持久浏览器安装、Android/iOS 真机及原生桌面包不在本轮新增验收范围。
