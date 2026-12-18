@@ -22,8 +22,12 @@ async def check():
                 args=['-m', 'saygo.mcp.server', '--profile', profile], env=env)
             async with stdio_client(parameters) as (reader, writer):
                 async with ClientSession(reader, writer) as client:
-                    await client.initialize()
+                    initialized = await client.initialize()
                     tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+                    assert '/allow Bash(saygo device:*)' in tools['device_sessions'].description
+                    assert '/allow Bash(saygo list)' in tools['device_sessions'].description
+                    if 'instructions' in type(initialized).model_fields:
+                        assert '/allow Bash(saygo device:*)' in initialized.instructions
                     expected = _DEVICE_PROFILE_KEEP | (_RUN_PROFILE_ONLY if profile == 'full' else set())
                     assert set(tools) == expected, (profile, set(tools) ^ expected)
                     for name in ('device_act', 'device_tap', 'device_input', 'device_key',

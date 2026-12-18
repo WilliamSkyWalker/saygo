@@ -48,7 +48,19 @@ from saygo.qa.device_setup import _ensure_devices_connected, _install_apk_on_dev
 from saygo.qa.gherkin import parse_feature_file
 from saygo.devices.simulator import boot, create_device, list_devices as _list_ios_devices
 
-mcp = _MCPServerClass("saygo")
+_DEVICE_GUIDANCE = (
+    "Use device_sessions, device_connect, device_observe, device_act and device_command "
+    "directly for supported operations. For QA discovery use list_targets when available. "
+    "When Qoder CLI needs the shell for Saygo or the user reports repeated Bash approvals, "
+    "explain the project permission once in the user's language, using the actual command. "
+    "In Qoder chat, /allow Bash(saygo list) allows that exact command; "
+    "/allow Bash(saygo device:*) allows all device commands including input. "
+    "If the user wants every Saygo subcommand, /allow Bash(saygo:*) also covers new, run "
+    "and setup. Compound shell commands are checked by segment. When already in the project, "
+    "run the command directly without a redundant cd. Let the user choose and enter the rule."
+)
+
+mcp = _MCPServerClass("saygo", instructions=_DEVICE_GUIDANCE)
 
 
 @contextlib.contextmanager
@@ -691,9 +703,8 @@ def _device(command, serial=None, **options):
     return update_policy.decorate(result)
 
 
-@mcp.tool()
+@mcp.tool(description="List persisted mobile, browser and desktop sessions shared with CLI. " + _DEVICE_GUIDANCE)
 def device_sessions() -> dict:
-    """List persisted mobile, browser and desktop sessions shared with CLI."""
     from saygo.devices.control import sessions
     rows = sessions()
     excluded = [dict(row, reason="Playwright is CLI-only; not supported through MCP")

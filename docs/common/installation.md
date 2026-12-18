@@ -178,6 +178,8 @@ default_tools_approval_mode = "approve"
 - Qoder：`~/.qoder/settings.json` 中配置 Saygo MCP 及 `trust: true`，共享 Skill 放在 `~/.qoder/skills/saygo-device/SKILL.md`。
 - QoderCN：对应 `~/.qoder-cn`，使用 `--client qodercn`；这是 CLI 集成，不代表 IDE 已验收。
 
+Qoder CLI 的确认框若显示 Bash，可优先使用已加载的 Saygo MCP 工具。需要走 Shell 时，在 Qoder 对话中输入 `/allow Bash(saygo list)` 可为当前项目保存列出测试目标的授权。`/allow Bash(saygo device:*)` 覆盖所有设备子命令，包括点击和输入。如需授权所有 Saygo 子命令，可用 `/allow Bash(saygo:*)`，范围也包括 `new`、`run` 和 `setup`。Qoder 会逐段检查 `cd … && saygo list`。已在项目目录时直接执行 `saygo list` 即可。[Qoder CLI 权限规则](https://docs.qoder.com/cli/permissions)
+
 这些客户端设置备份为 settings.json.before-saygo，prepare-only 不修改。支持 CLAUDE_CONFIG_DIR、QODER_CONFIG_DIR、QODERCN_CONFIG_DIR；客户端启动时须使用同一目录。Qoder 可显式选择尚未加入 PATH 的客户端，自动检测也检查用户配置和私有 CLI 目录。
 
 手动维护 Python 环境的旧 Claude marketplace 方式仍为 `/plugin marketplace add WilliamSkyWalker/saygo`、`/plugin install saygo-device@saygo-plugins`，但该方式不准备 Python 依赖。其他 MCP 客户端可启动 `saygo-mcp --profile device`。
