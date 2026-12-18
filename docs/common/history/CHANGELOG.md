@@ -1,8 +1,15 @@
 # 更新历史
 
 本页记录产品行为变化、升级方式和验收边界；发布状态与构建成功分开记录。
-浏览器扩展版本可独立于 Python 包版本。本次发布进度见 [1.0.2 记录](release-1.0.2.md)，上一版见 [1.0.1](release-1.0.1.md)，此前发布验证见 [1.0.0](release-1.0.0.md)、[0.4.21](release-0.4.21.md)，
+浏览器扩展版本可独立于 Python 包版本。本次发布进度见 [1.0.3 记录](release-1.0.3.md)，上一版见 [1.0.2](release-1.0.2.md)，此前发布验证见 [1.0.1](release-1.0.1.md)、[1.0.0](release-1.0.0.md)、[0.4.21](release-0.4.21.md)，
 先前的更新提醒修复见 [0.4.14 测试记录](release-0.4.14.md)。
+
+## 1.0.3 — 2026-12-18（PyPI / GitHub Release / 官网已发布）
+
+- 原生支持 Google Antigravity（`agy` CLI / App / IDE）：新增 `plugins/saygo-device/.antigravity-plugin/plugin.json` 与 `mcp_config.json`，安装器与 `saygo setup` 新增 `--client agy`（兼容别名 `antigravity`，纳入 `auto`/`all`），安装至 `~/.gemini/config/plugins/saygo-device` 并仅在 `~/.gemini/antigravity-cli/settings.json` 中追加 `mcp(saygo-device_saygo/*)` 与 `mcp(saygo/*)` 授权；开发安装 `install_development.py` 同步配置项目级 `.agents/mcp_config.json` 与 `.agents/skills/device/SKILL.md`。
+- 官网（`https://saygo.work/`）兼容工具栏与快速接入切换器新增 **Antigravity**（`--client agy`），同步更新中英文文案与小屏换行样式。
+- 打包 `tests/_template` 公共模板进发布包（`saygo/_target_template`），将 `saygo new/list/run/probes` 与 MCP 发现改为按当前工作区动态解析 `tests/` 并加强 `--force` 安全替换；补充 Qoder CLI 细粒度 `/allow Bash(saygo ...)` 授权说明。
+- 标签 `v1.0.3` 指向 `eeffaba`；[PyPI 1.0.3](https://pypi.org/project/saygo-agent-control/1.0.3/)、[GitHub Release v1.0.3](https://github.com/WilliamSkyWalker/saygo/releases/tag/v1.0.3) 与官网部署均已公开下载并核对摘要，本机真实 `agy` CLI 零 Mock 闭环与线上 `install.sh --client agy` 实装均已通过，浏览器扩展保持 `1.0.0`。完整证据与边界见[本版记录](release-1.0.3.md)。
 
 ## 1.0.2 — 2026-12-08（PyPI / GitHub Release / 官网已发布）
 
