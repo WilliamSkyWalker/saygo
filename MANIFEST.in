@@ -11,6 +11,8 @@ recursive-include extensions/saygo-browser *.json *.js *.html *.png LICENSE
 recursive-include distribution *.json
 recursive-include docs *.md *.feature
 prune tests
+include tests/_template/README.md tests/_template/_preconditions.md tests/_template/_accounts.json.example
+include tests/_template/cases/example.feature tests/_template/probes/analytics.py.example tests/_template/probes/applog.sh.example
 prune website-project
 prune build
 prune dist

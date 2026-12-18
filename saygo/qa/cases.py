@@ -28,7 +28,15 @@ _PLATFORM_RE = re.compile(
 )
 
 
-TESTS_DIR = PROJECT_ROOT / "tests"
+CHECKOUT_TEMPLATE = PROJECT_ROOT / "tests" / "_template"
+
+
+def project_tests_dir() -> Path:
+    """Resolve the workspace for each request, including long-running MCP servers."""
+    local = Path.cwd() / "tests"
+    if not local.exists() and (PROJECT_ROOT / "pyproject.toml").is_file() and CHECKOUT_TEMPLATE.is_dir():
+        return CHECKOUT_TEMPLATE.parent
+    return local
 
 
 def _extract_target_url(case_text: str) -> str | None:
@@ -154,12 +162,13 @@ def _read_target_url(target_dir: Path) -> str | None:
 def _target_root(path: Path | None) -> Path | None:
     """Return the top-level test target that owns a path, if it is inside tests."""
     if path is not None:
+        tests_dir = project_tests_dir()
         try:
-            relative = path.resolve().relative_to(TESTS_DIR.resolve())
+            relative = path.resolve().relative_to(tests_dir.resolve())
         except ValueError:
             return None
         if relative.parts:
-            return TESTS_DIR / relative.parts[0]
+            return tests_dir / relative.parts[0]
     return None
 
 
@@ -254,7 +263,8 @@ def _find_target_dir(p: Path) -> Path | None:
       - tests/my-app/mobile/            (README.md + 子模块/*.feature)
     """
     resolved = p.resolve()
-    tests_resolved = TESTS_DIR.resolve()
+    tests_dir = project_tests_dir()
+    tests_resolved = tests_dir.resolve()
     current = resolved if resolved.is_dir() else resolved.parent
     # 向上找直到 TESTS_DIR 之外
     while True:
@@ -267,7 +277,7 @@ def _find_target_dir(p: Path) -> Path | None:
     try:
         rel = resolved.relative_to(tests_resolved)
         if rel.parts:
-            return TESTS_DIR / rel.parts[0]
+            return tests_dir / rel.parts[0]
     except ValueError:
         pass
     return None
@@ -298,7 +308,8 @@ def _resolve_test_target(test: str) -> tuple[list[str], Path | None]:
       - "inline text"                   → 字面 case 文本
     """
     path = Path(test)
-    candidates = [path] if path.is_absolute() else [path, TESTS_DIR / path]
+    tests_dir = project_tests_dir()
+    candidates = [path] if path.is_absolute() else [path, tests_dir / path]
 
     # 1) .feature 文件（绝对路径 / 相对当前目录 / TESTS_DIR 相对路径）
     if test.endswith(".feature"):
@@ -321,7 +332,7 @@ def _resolve_test_target(test: str) -> tuple[list[str], Path | None]:
     # 3) （兼容旧 .md 流）target/sub_name → tests/<target>/cases/<sub>.md
     if "/" in test and not test.endswith((".md", ".txt")):
         parts = test.split("/", 1)
-        target_dir = TESTS_DIR / parts[0]
+        target_dir = tests_dir / parts[0]
         case_file = target_dir / "cases" / f"{parts[1]}.md"
         if case_file.exists():
             return _parse_md_cases(case_file.read_text()), target_dir
@@ -331,7 +342,7 @@ def _resolve_test_target(test: str) -> tuple[list[str], Path | None]:
             return _parse_md_cases(case_file.read_text()), target_dir
 
     # 4) （兼容旧）target 名字（无斜杠）→ tests/<target>/cases/*.md
-    target_dir = TESTS_DIR / test
+    target_dir = tests_dir / test
     if target_dir.is_dir() and (target_dir / "cases").is_dir():
         cases_dir = target_dir / "cases"
         all_cases = []

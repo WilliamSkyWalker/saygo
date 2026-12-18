@@ -42,7 +42,7 @@ except ImportError:                           # mcp 1.x
     from mcp.server.fastmcp import FastMCP as _MCPServerClass
 
 from saygo.commands.background import RUNS_DIR, _check_run_status, _launch_background, _resolve_report_path
-from saygo.qa.cases import TESTS_DIR, _resolve_test_target
+from saygo.qa.cases import _resolve_test_target, project_tests_dir
 from saygo.qa.device_setup import _ensure_devices_connected, _install_apk_on_devices
 
 from saygo.qa.gherkin import parse_feature_file
@@ -94,9 +94,10 @@ def list_targets() -> list[dict]:
       - description: README.md 第一行非标题文本
     """
     out: list[dict] = []
-    if not TESTS_DIR.exists():
+    tests_dir = project_tests_dir()
+    if not tests_dir.exists():
         return out
-    for d in sorted(TESTS_DIR.iterdir()):
+    for d in sorted(tests_dir.iterdir()):
         if not d.is_dir() or d.name.startswith("_") or d.name.startswith("."):
             continue
         feature_files = list(d.glob("**/*.feature"))
@@ -144,7 +145,7 @@ def list_cases(target: str, limit: int = 100, offset: int = 0) -> dict:
     表示还有更多，用 next_offset 继续翻页。file 字段是相对 base_path 的路径
     （省去逐条重复绝对路径前缀的冗余）。
     """
-    candidates = [Path(target), TESTS_DIR / target]
+    candidates = [Path(target), project_tests_dir() / target]
     base: Path | None = None
     for c in candidates:
         if c.exists():

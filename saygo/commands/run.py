@@ -9,7 +9,7 @@ from saygo.commands.background import _launch_background
 from saygo.config import load_config
 from saygo.logger import get_logger
 from saygo.qa.cases import (
-    TESTS_DIR,
+    project_tests_dir,
     _load_accounts,
     _load_preconditions,
     _probes_mode,
@@ -193,13 +193,14 @@ def cmd_run(test: str, platform: str | None = None, url: str | None = None,
         # 每个 run 单独一个时间戳目录，避免多次跑后 reports/ 根目录散落几十个文件
         # 注意不能用 target_dir/reports/ — 那会落到含 README.md 的祖先目录下，与 cases 混在一起
         log_path = None
+        tests_dir = project_tests_dir()
         try:
-            rel = target_dir.resolve().relative_to(TESTS_DIR.resolve())
+            rel = target_dir.resolve().relative_to(tests_dir.resolve())
         except ValueError:
             rel = None
         if rel and rel.parts:
             timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-            auto_reports_root = TESTS_DIR / rel.parts[0] / "reports"
+            auto_reports_root = tests_dir / rel.parts[0] / "reports"
             reports_dir = auto_reports_root / timestamp
             reports_dir.mkdir(parents=True, exist_ok=True)
             test_p = Path(test)

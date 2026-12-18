@@ -1,8 +1,6 @@
-import contextlib
-import io
 import json
+import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -10,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from saygo.cli import build_parser, main
-from saygo.commands import background, targets
+from saygo.commands import background
 from saygo.qa import cases
 
 
@@ -32,17 +30,49 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(parser.parse_args(['workflow', 'status', 'example']).command, 'workflow')
 
     def test_scaffold_and_discover_from_entry_point(self):
-        template = targets.TESTS_DIR / '_template'
-        with tempfile.TemporaryDirectory() as directory, patch.object(targets, 'TESTS_DIR', Path(directory)), \
-             patch.object(cases, 'TESTS_DIR', Path(directory)), \
-             patch.object(targets, 'PROJECT_ROOT', Path(directory)), contextlib.redirect_stdout(io.StringIO()):
-            shutil.copytree(template, Path(directory) / '_template')
-            main(['new', 'example', '--platform', 'browser', '--url', 'https://example.test'])
-            target = Path(directory) / 'example'
-            self.assertTrue((target / 'README.md').exists())
-            resolved, root = cases._resolve_test_target(str(target))
-            self.assertTrue(resolved)
-            self.assertEqual(root, target)
+        checkout = Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory).resolve()
+            env = {**os.environ, "PYTHONPATH": str(checkout)}
+
+            def cli(*args):
+                return subprocess.run([sys.executable, "-m", "saygo.cli", *args],
+                                      cwd=project, env=env, capture_output=True, text=True)
+
+            name = "cli-scaffold-example"
+            new = cli("new", name, "--platform", "browser", "--url", "https://example.test")
+            self.assertEqual(new.returncode, 0, new.stderr)
+            target = project / "tests" / name
+            self.assertTrue(target.is_dir(), new.stdout)
+            self.assertIn("https://example.test", (target / "README.md").read_text())
+            feature = (target / "cases/example.feature").read_text()
+            self.assertIn("# saygo-target: " + name, feature)
+            self.assertIn("# saygo-platform: browser", feature)
+            listed = cli("list", "--json")
+            self.assertEqual([row["target"] for row in json.loads(listed.stdout)], [name])
+            with patch.object(Path, "cwd", return_value=project):
+                resolved, root = cases._resolve_test_target(name)
+                self.assertEqual(len(resolved), 2)
+                self.assertEqual(root, target)
+            self.assertNotEqual(cli("new", name, "--platform", "ios").returncode, 0)
+            forced = cli("new", name, "--platform", "ios", "--force")
+            self.assertEqual(forced.returncode, 0, forced.stderr)
+            self.assertIn("# saygo-platform: ios", (target / "cases/example.feature").read_text())
+
+    def test_force_rejects_parent_and_template_names(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            sentinel = root / "existing" / "keep"
+            sentinel.parent.mkdir()
+            sentinel.write_text("keep")
+            tests = root / "tests"
+            tests.mkdir()
+            (tests / "alias").symlink_to(sentinel.parent, target_is_directory=True)
+            for name in ("../existing", "_template", "..", "alias", str(sentinel.parent)):
+                with self.subTest(name=name), patch.object(Path, "cwd", return_value=root), \
+                     self.assertRaises(SystemExit):
+                    main(["new", name, "--platform", "browser", "--force"])
+            self.assertEqual(sentinel.read_text(), "keep")
 
     def test_background_report_resolution_updates_metadata(self):
         with tempfile.TemporaryDirectory() as directory:

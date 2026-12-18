@@ -13,12 +13,12 @@ class CaseDiscoveryTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.root = Path(directory.name)
+        self.root = Path(directory.name).resolve()
         self.tests = self.root / "tests"
         self.target = self.tests / "example"
         self.case_dir = self.target / "cases"
         self.case_dir.mkdir(parents=True)
-        patcher = patch.object(cases, "TESTS_DIR", self.tests)
+        patcher = patch.object(cases, "project_tests_dir", return_value=self.tests)
         patcher.start()
         self.addCleanup(patcher.stop)
 

@@ -36,6 +36,11 @@ def check(wheel):
             subprocess.run(list(map(str, args)), cwd=root, check=True)
         run([sys.executable, '-m', 'pip', '--python', python, 'install', f'{wheel}[mcp]'])
         run([cli, '--help'])
+        run([cli, 'new', 'example', '--platform', 'browser'])
+        feature = root / 'tests/example/cases/example.feature'
+        assert '# saygo-target: example' in feature.read_text(encoding='utf-8')
+        listed = subprocess.check_output([str(cli), 'list', '--json'], cwd=root, text=True)
+        assert [row['target'] for row in json.loads(listed)] == ['example']
         run([cli, 'setup', '--help'])
         managed = root / 'managed'
         run([cli, 'setup', '--client', 'both', '--prepare-only', '--browser', 'none', '--root', managed])

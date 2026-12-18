@@ -1,7 +1,7 @@
 """Discover and invoke nonvisual assertion probes."""
 
 from saygo.config import load_config
-from saygo.qa.cases import TESTS_DIR, _load_accounts
+from saygo.qa.cases import _load_accounts, project_tests_dir
 
 
 def register(sub):
@@ -88,7 +88,7 @@ def cmd_probes(args):
     if args.timeout_s is not None:
         timeout_s = float(args.timeout_s)
 
-    target_dir = (TESTS_DIR / args.target) if args.target else None
+    target_dir = (project_tests_dir() / args.target) if args.target else None
     accounts = _load_accounts(target_dir) if target_dir else []
     appium = cfg.get("appium") or {}
 

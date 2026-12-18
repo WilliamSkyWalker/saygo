@@ -3,8 +3,10 @@
 import json
 import re
 import shutil
-from saygo.config import PROJECT_ROOT
-from saygo.qa.cases import TESTS_DIR
+from pathlib import Path, PureWindowsPath
+from tempfile import TemporaryDirectory
+
+from saygo.qa.cases import CHECKOUT_TEMPLATE, project_tests_dir
 
 
 def register(sub):
@@ -38,20 +40,56 @@ def cmd_new(name: str, platform: str, package: str | None = None,
             url: str | None = None, force: bool = False):
     """Scaffold tests/<name>/ from tests/_template/, filling the .feature
     metadata header for the chosen platform."""
-    template_dir = TESTS_DIR / "_template"
-    target = TESTS_DIR / name
-    if not template_dir.exists():
-        print(f"模板缺失：{template_dir} 不存在，无法新建。")
-        return
-    if target.exists():
-        if not force:
-            print(f"目标已存在：{target}（要覆盖请加 --force）")
-            return
-        shutil.rmtree(target)
+    if (not name or name in {".", ".."} or name.casefold() == "_template"
+            or Path(name).name != name or PureWindowsPath(name).name != name):
+        raise SystemExit("目标名称必须是 tests/ 下的单个目录名，且不能使用 _template。")
+
+    tests_dir = Path.cwd() / "tests"
+    local_template = tests_dir / "_template"
+    packaged_template = Path(__file__).resolve().parents[1] / "_target_template"
+    template_dir = next((path for path in (local_template, packaged_template, CHECKOUT_TEMPLATE)
+                         if path.is_dir()), None)
+    if template_dir is None:
+        raise SystemExit("未找到 Saygo 的测试目标模板，请检查安装包。")
+
+    target = tests_dir / name
+    if target.exists() and target.samefile(template_dir):
+        raise SystemExit("目标与模板目录相同，请使用新的目标名称。")
+    if target.is_symlink() or (target.exists() and not target.is_dir()):
+        raise SystemExit(f"目标不是可替换的目录：{target}")
+    if target.exists() and not force:
+        raise SystemExit(f"目标已存在：{target}（要覆盖请加 --force）")
     if platform == "android" and not package:
         print("⚠️ android target 没给 --package，先填占位 com.example.app；"
               "记得改 .feature 头并在跑测时配 ANDROID_PACKAGE。")
 
+    tests_dir.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=tests_dir, prefix=".saygo-new-") as staging:
+        pending = Path(staging) / "new"
+        _render_template(template_dir, pending, name, platform, package, url)
+        previous = Path(staging) / "previous"
+        if force and target.is_dir():
+            target.rename(previous)
+        try:
+            pending.rename(target)
+        except OSError:
+            if previous.exists():
+                previous.rename(target)
+            raise
+
+    print(f"✓ 已创建 target: {target.relative_to(tests_dir.parent)}  (platform={platform}"
+          + (f", package={package}" if platform == "android" and package else "") + ")")
+    for p in sorted(target.rglob("*")):
+        if p.is_file():
+            print(f"    {p.relative_to(tests_dir)}")
+    print("\n下一步：")
+    print(f"  1. 改 tests/{name}/cases/example.feature 写真实用例（自包含；值行别写行内 # 注释）")
+    print(f"  2. 改 tests/{name}/_preconditions.md 为你产品真实的状态恢复 + 首页→子页导航")
+    print(f"  3. 多账号并发：cp tests/{name}/_accounts.json.example tests/{name}/_accounts.json 填真账号（别 commit）")
+    print(f"  跑：saygo run {name}")
+
+
+def _render_template(template_dir, target, name, platform, package, url):
     shutil.copytree(template_dir, target)
     # 旧 .md 样例不应再带入新 target（统一 .feature）
     for stale in (target / "cases").glob("*.md"):
@@ -100,26 +138,16 @@ def cmd_new(name: str, platform: str, package: str | None = None,
             txt = txt.replace("com.example.app", package)
         readme.write_text(txt, encoding="utf-8")
 
-    print(f"✓ 已创建 target: {target.relative_to(PROJECT_ROOT)}  (platform={platform}"
-          + (f", package={package}" if platform == "android" and package else "") + ")")
-    for p in sorted(target.rglob("*")):
-        if p.is_file():
-            print(f"    {p.relative_to(TESTS_DIR)}")
-    print("\n下一步：")
-    print(f"  1. 改 tests/{name}/cases/example.feature 写真实用例（自包含；值行别写行内 # 注释）")
-    print(f"  2. 改 tests/{name}/_preconditions.md 为你产品真实的状态恢复 + 首页→子页导航")
-    print(f"  3. 多账号并发：cp tests/{name}/_accounts.json.example tests/{name}/_accounts.json 填真账号（别 commit）")
-    print(f"  跑：saygo run {name}")
-
 
 def cmd_list_targets(as_json: bool = False):
     """List available test targets under tests/."""
-    if not TESTS_DIR.exists():
+    tests_dir = project_tests_dir()
+    if not tests_dir.exists():
         print(json.dumps([]) if as_json else "没有测试目录。请创建 tests/ 目录。")
         return
 
     targets = sorted(
-        d for d in TESTS_DIR.iterdir()
+        d for d in tests_dir.iterdir()
         if d.is_dir() and not d.name.startswith("_") and (d / "cases").is_dir()
     )
     rows = []

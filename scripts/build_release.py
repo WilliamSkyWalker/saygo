@@ -19,10 +19,19 @@ def archive(path, entries):
             bundle.writestr(info, content)
 
 
+def target_template_files():
+    # Publish only the public starter files, even if a checkout has local test data.
+    template = ROOT / 'tests' / '_template'
+    for name in ('README.md', '_preconditions.md', '_accounts.json.example',
+                 'cases/example.feature', 'probes/analytics.py.example', 'probes/applog.sh.example'):
+        yield template / name
+
+
 def source_files():
     # Deliberately exclude checkout configuration, credentials, local tests and run artifacts.
     for name in ('AGENTS.md', 'LICENSE', 'pyproject.toml', 'setup.py', 'MANIFEST.in'):
         yield ROOT / name
+    yield from target_template_files()
     allowed = {'.py', '.js', '.cjs', '.ps1', '.json', '.md', '.txt', '.html', '.png', '.svg', '.feature'}
     for directory in ('saygo', 'plugins/saygo-device', 'extensions/saygo-browser', 'distribution', 'docs'):
         for path in sorted((ROOT / directory).rglob('*')):
