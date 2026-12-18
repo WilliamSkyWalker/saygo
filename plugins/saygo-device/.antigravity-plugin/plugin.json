@@ -1,0 +1,32 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "saygo-device",
+  "displayName": "Saygo Device",
+  "version": "1.0.3",
+  "description": "Visual control for phones, browser pages and desktop windows with shared sessions, durable tasks and human handoff.",
+  "suggestedPrompts": [
+    "Use Saygo to inspect my connected devices and help me operate a test application."
+  ],
+  "author": {
+    "name": "saygo",
+    "url": "https://github.com/WilliamSkyWalker/saygo"
+  },
+  "homepage": "https://saygo.work",
+  "repository": "https://github.com/WilliamSkyWalker/saygo",
+  "license": "MIT",
+  "keywords": [
+    "testing",
+    "qa",
+    "android",
+    "ios",
+    "appium",
+    "emulator",
+    "simulator",
+    "mobile",
+    "vision",
+    "browser",
+    "desktop",
+    "agent",
+    "workflow"
+  ]
+}

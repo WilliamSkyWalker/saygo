@@ -94,8 +94,8 @@ h3 { font-weight: 550; font-size: 21px; margin: 0 0 15px; letter-spacing: -.5px;
 .section-heading .eyebrow { margin-bottom: 16px; }
 .section-heading > p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.9; }
 .install-box { border: 1px solid #3a3e46; border-radius: 8px; overflow: hidden; background: #090b0f; margin-bottom: 36px; }
-.install-controls { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); gap: 8px; padding: 10px 18px; background: #1a1e25; }
-.client-switch { display: flex; gap: 6px; }
+.install-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); gap: 8px; padding: 10px 18px; background: #1a1e25; }
+.client-switch { display: flex; flex-wrap: wrap; gap: 6px; }
 .client-switch button { border: 1px solid transparent; background: transparent; color: var(--muted); border-radius: 4px; padding: 8px 13px; font-size: 12px; white-space: nowrap; }
 .client-switch button[aria-pressed=true] { color: var(--ink); background: #2b303a; border-color: #404651; }
 .code-area { padding: 24px 28px 14px; }

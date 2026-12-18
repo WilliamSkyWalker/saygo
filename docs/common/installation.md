@@ -12,7 +12,7 @@ macOS / Linux / WSL：
 
 ```sh
 curl -fsSL https://saygo.work/install.sh | sh -s -- --client codex
-# 可选 claude / both（Claude + Codex）/ qoder / qodercn / all / auto
+# 可选 claude / agy（Antigravity，别名 antigravity）/ both（Claude + Codex）/ qoder / qodercn / all / auto
 ```
 
 Windows PowerShell：
@@ -50,7 +50,7 @@ saygo setup --client codex
 
 若用户此前通过全局 `pip`（如 macOS Homebrew PEP 668 全局 Python 或 Windows 全局 Python，非虚拟环境）安装了包并执行 `saygo setup`，安装器**不会**向全局解释器执行 `pip install` 或传递 `--break-system-packages`，也不会把 MCP 和浏览器桥绑到全局解释器，而是自动切换为在托管目录自建独立虚拟环境并生成用户级 `saygo` 启动器。
 
-Codex/Claude 使用 `saygo-device@saygo-managed` 插件；Qoder/QoderCN 配置 MCP、Skill 和服务信任。管理文件默认在 `~/.local/share/saygo/agent-plugin`，会话和任务在 `~/.saygo`。可用 `--root PATH` 指定安装目录；`--prepare-only` 只准备文件，不注册客户端或 host。
+Codex/Claude 使用 `saygo-device@saygo-managed` 插件；Antigravity（`agy`）安装原生插件 `~/.gemini/config/plugins/saygo-device`（含 `mcp_config.json` 与共享 Skill，跨 CLI / App / IDE 发现）；Qoder/QoderCN 配置 MCP、Skill 和服务信任。管理文件默认在 `~/.local/share/saygo/agent-plugin`，会话和任务在 `~/.saygo`。可用 `--root PATH` 指定安装目录；`--prepare-only` 只准备文件，不注册客户端或 host。
 
 浏览器安装 [Saygo Browser](https://chromewebstore.google.com/detail/ehomcchjfomfkcmbeinlcmpbaamdhfbo)，在弹窗点击 Connect local bridge，再重启客户端。MCP 不支持 Playwright；`--install-browser` 仅为额外 CLI 工作安装 Playwright/Chromium。`--mobile` 增加移动 Python 依赖，Android/iOS 工具链及桌面权限仍需按各端指南准备。
 
@@ -90,7 +90,7 @@ cd saygo
 python3 scripts/install_development.py
 ```
 
-原生 Windows 使用 `py -3`。开发安装只写当前项目的 `.codex/config.toml` 和 `.saygo-dev/`，在项目范围禁用用户 Saygo 插件，安装本地设备 Skill；开发入口拒绝在仓库外启动。状态在 `.saygo-dev/state`，不注册 native host、不改变商店扩展连接。其他目录继续使用用户插件。
+原生 Windows 使用 `py -3`。开发安装只写当前项目的 `.codex/config.toml`、`.agents/mcp_config.json` 和 `.saygo-dev/`，在项目范围禁用用户 Saygo 插件，安装本地设备 Skill；开发入口拒绝在仓库外启动。状态在 `.saygo-dev/state`，不注册 native host、不改变商店扩展连接。其他目录继续使用用户插件。
 
 直接 Python 开发也可在自己的隔离环境运行：
 
@@ -175,6 +175,7 @@ default_tools_approval_mode = "approve"
 已存在表须合并，不能重复创建；直接 MCP 配置使用对应 `[mcp_servers.saygo]` 表。安装器只在没有显式服务策略时添加设置，尊重 CODEX_HOME，备份为 config.toml.before-saygo；卸载只删除自身未被修改的条目。恢复 prompt 可重新逐次确认，允许单个工具不等于允许全部工具。
 
 - Claude：在用户 permissions.allow 中增加 `mcp__plugin_saygo-device_saygo__*` 与 `mcp__saygo__*`。
+- Antigravity（`agy`）：将插件安装至 `~/.gemini/config/plugins/saygo-device`（支持 `agy plugin list` 与 Antigravity App / IDE 自动发现），并在 `~/.gemini/antigravity-cli/settings.json` 的 `permissions.allow` 中仅增加 `mcp(saygo-device_saygo/*)` 与 `mcp(saygo/*)`；保留用户已有 `deny`/`ask` 规则与其他设置，拒绝覆盖非本安装器管理的同名插件。支持 `AGY_HOME`、`AGY_CONFIG_DIR` 与 `AGY_CLI_DIR` 覆盖，自动检测仅匹配 `agy` 命令或 Antigravity 专属目录，不误匹配纯 Gemini CLI 配置。
 - Qoder：`~/.qoder/settings.json` 中配置 Saygo MCP 及 `trust: true`，共享 Skill 放在 `~/.qoder/skills/saygo-device/SKILL.md`。
 - QoderCN：对应 `~/.qoder-cn`，使用 `--client qodercn`；这是 CLI 集成，不代表 IDE 已验收。
 
@@ -184,7 +185,7 @@ Qoder CLI 的确认框若显示 Bash，可优先使用已加载的 Saygo MCP 工
 
 手动维护 Python 环境的旧 Claude marketplace 方式仍为 `/plugin marketplace add WilliamSkyWalker/saygo`、`/plugin install saygo-device@saygo-plugins`，但该方式不准备 Python 依赖。其他 MCP 客户端可启动 `saygo-mcp --profile device`。
 
-参考：[Codex 插件](https://developers.openai.com/plugins/build/plugins)、[Claude 权限](https://code.claude.com/docs/en/permissions)、[Qoder MCP](https://docs.qoder.com/cli/mcp-reference)、[Qoder Skills](https://docs.qoder.com/cli/Skills)。
+参考：[Codex 插件](https://developers.openai.com/plugins/build/plugins)、[Claude 权限](https://code.claude.com/docs/en/permissions)、[Antigravity 插件](https://antigravity.google/docs/plugins)、[Antigravity 权限](https://antigravity.google/docs/permissions)、[Qoder MCP](https://docs.qoder.com/cli/mcp-reference)、[Qoder Skills](https://docs.qoder.com/cli/Skills)。
 
 ## 验收范围
 

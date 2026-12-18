@@ -14,7 +14,8 @@ import zipfile
 def check(wheel):
     wheel = Path(wheel).resolve()
     plugin_files = ['LICENSE', 'scripts/doctor.py', 'scripts/saygo_mcp.py',
-                    '.mcp.json', '.codex-plugin/plugin.json', '.claude-plugin/plugin.json',
+                    '.mcp.json', 'mcp_config.json', '.codex-plugin/plugin.json',
+                    '.claude-plugin/plugin.json', '.antigravity-plugin/plugin.json',
                     'skills/device/SKILL.md']
     with zipfile.ZipFile(wheel) as bundle:
         with zipfile.ZipFile(io.BytesIO(bundle.read('saygo/_setup_source.zip'))) as source:
@@ -67,6 +68,7 @@ def check(wheel):
         assert any(item['name'] == 'saygo package' and item['status'] == 'ok'
                    for item in diagnosis['checks']), diagnosis
         assert json.loads((market / '.claude-plugin/plugin.json').read_text())['mcpServers']['saygo'] == server
+        assert json.loads((market / 'mcp_config.json').read_text())['mcpServers']['saygo'] == server
         assert (managed / 'browser-extension/manifest.json').is_file()
         run([server['command'], '-I', '-c',
              'import saygo.setup; from saygo.mcp import server; '

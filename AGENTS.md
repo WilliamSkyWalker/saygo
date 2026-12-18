@@ -103,7 +103,7 @@ Saygo 为外部编程 Agent 提供跨手机、浏览器和桌面窗口的视觉�
 - 不使用 pyenv。打包用户无需安装 Python；Windows 原生直连，不依赖 WSL。开发者按需安装 `desktop`、`windows`、`mac` 等 extras。
 - Key 只在内存或支持的 OS keyring；不得退回明文保存。`desktop.json` 不含 Key。截图和任务内容会发送到用户配置的模型提供方。
 - 配置优先级：defaults → `$SAYGO_HOME_DIR/config.env` → 当前项目 `.env` 或 `SAYGO_CONFIG_FILE` → 环境变量。显式配置文件缺失时报错，不扫描 site-packages 下的 `.env`。
-- `scripts/install_agent_plugin.py` 安装托管 runtime、客户端接入和浏览器桥；支持 Claude/Codex/Qoder/QoderCN CLI。新增客户端共用操作 Skill，只保留接入差异。
+- `scripts/install_agent_plugin.py` 安装托管 runtime、客户端接入和浏览器桥；支持 Claude/Codex/Antigravity(agy)/Qoder/QoderCN CLI。新增客户端共用操作 Skill，只保留接入差异。
 - `scripts/build_release.py` 按白名单生成源码、带 SHA256 的版本化安装器和扩展 ZIP；不得混入 `.env`、本机会话、截图或客户用例。
 - `scripts/build_desktop.py` 生成原生目录包；`scripts/package_desktop.py` 在目标 OS 生成 Windows ZIP / macOS DMG / Linux tar.gz 与校验和。`.github/workflows/desktop.yml` 手动构建，不自动发布。
 - 0.4.16 已通过 Windows x64、macOS arm64、Linux x86_64 的桌面测试、实际冻结 Qt 启动、native-host 版本/握手/IPC 和归档检查；Windows 本地另有 45 项 offscreen 桌面测试。IPC 使用模拟扩展对端，完整真实模型业务任务、签名与公证仍不在通过范围内。实际证据见 `docs/common/history/release-0.4.16.md`，不得混称为六端真机验收。

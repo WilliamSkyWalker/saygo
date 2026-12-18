@@ -12,7 +12,7 @@ class ClientInstallTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
+        self.root = Path(self.tmp.name).resolve()
         self.market = installer.prepare_plugin(ROOT, self.root/'managed', self.root/'python', 'test')
         self.directory = self.root/'client'
         self.patch = patch.object(installer, 'client_directory', return_value=self.directory)
@@ -142,6 +142,71 @@ class ClientInstallTests(unittest.TestCase):
         installer.unconfigure_client('qoder',self.market)
         self.assertEqual(json.loads(path.read_text())['mcpServers']['saygo']['command'],'user-customized')
         self.assertEqual(skill.read_text(),'custom')
+
+    def test_agy_install_stages_plugin_and_scoped_permissions_and_uninstalls_cleanly(self):
+        original = {
+            'agentMode': 'auto',
+            'permissions': {
+                'allow': ['command(git)', 'mcp(saygo/*)'],
+                'deny': ['command(rm -rf)'],
+                'ask': ['mcp(other/*)'],
+            },
+        }
+        cli_settings = self.directory / 'antigravity-cli' / 'settings.json'
+        installer.write_json(cli_settings, original)
+        installer.install_client('agy', self.market)
+        installed_plugin = self.directory / 'config' / 'plugins' / 'saygo-device'
+        self.assertTrue((installed_plugin / '.antigravity-plugin/plugin.json').is_file())
+        self.assertEqual(
+            json.loads((installed_plugin / 'mcp_config.json').read_text())['mcpServers']['saygo']['command'],
+            str(self.root / 'python'),
+        )
+        self.assertEqual(
+            (installed_plugin / 'skills/device/SKILL.md').read_bytes(),
+            (ROOT / 'plugins/saygo-device/skills/device/SKILL.md').read_bytes(),
+        )
+        value = json.loads(cli_settings.read_text())
+        self.assertIn('mcp(saygo-device_saygo/*)', value['permissions']['allow'])
+        self.assertIn('mcp(saygo/*)', value['permissions']['allow'])
+        self.assertNotIn('mcp(*)', value['permissions']['allow'])
+        self.assertNotIn('*', value['permissions']['allow'])
+        self.assertEqual(json.loads(cli_settings.with_name('settings.json.before-saygo').read_text()), original)
+        # Repeat configuration is idempotent.
+        installer.configure_client('agy', self.market)
+        self.assertEqual(value['permissions']['allow'].count('mcp(saygo-device_saygo/*)'), 1)
+        self.assertEqual(value['permissions']['allow'].count('mcp(saygo/*)'), 1)
+        installer.unconfigure_client('agy', self.market)
+        self.assertEqual(json.loads(cli_settings.read_text()), original)
+        self.assertFalse(installed_plugin.exists())
+        self.assertFalse((self.directory / 'config' / 'saygo-install.json').exists())
+
+    def test_agy_independent_plugin_is_never_overwritten(self):
+        existing = self.directory / 'config' / 'plugins' / 'saygo-device'
+        existing.mkdir(parents=True)
+        (existing / 'custom.txt').write_text('keep')
+        with self.assertRaisesRegex(ValueError, 'independently configured'):
+            installer.configure_client('agy', self.market)
+        self.assertEqual((existing / 'custom.txt').read_text(), 'keep')
+        self.assertFalse((self.directory / 'config' / 'saygo-install.json').exists())
+
+    def test_agy_detection_ignores_plain_gemini_cli_and_supports_antigravity_alias(self):
+        # Plain Gemini CLI settings.json without Antigravity markers must not match agy.
+        installer.write_json(self.directory / 'settings.json', {'theme': 'default'})
+        with patch.object(installer.shutil, 'which', return_value=None):
+            self.assertFalse(installer.client_available('agy'))
+            installer.write_json(self.directory / 'antigravity-cli' / 'settings.json', {})
+            self.assertTrue(installer.client_available('agy'))
+        with patch.object(installer, 'prepare_runtime', return_value=self.root / 'python'), \
+                patch.object(installer, 'source_root', return_value=ROOT), \
+                patch.object(installer, 'install_client') as install_mock:
+            installer.main([
+                '--client', 'antigravity', '--browser', 'none',
+                '--root', str(self.root / 'alias-root'),
+                '--bin-dir', str(self.root / 'alias-bin'), '--no-modify-path',
+                '--archive', str(self.root / 'release.zip'),
+            ])
+        install_mock.assert_called_once()
+        self.assertEqual(install_mock.call_args.args[0], 'agy')
 
     def test_prepare_only_does_not_configure_clients(self):
         with patch.object(installer,'prepare_runtime',return_value=self.root/'python'), patch.object(installer,'source_root',return_value=ROOT), patch.object(installer,'install_client') as install:

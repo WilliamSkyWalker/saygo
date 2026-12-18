@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install Saygo for Claude, Codex, Qoder and QoderCN with scoped tool authorization.
+"""Install Saygo for Claude, Codex, Antigravity (agy), Qoder and QoderCN with scoped tool authorization.
 
 Run from a checkout, or download this script alone: it fetches a source archive
 without requiring Git. Optional background updates prepare separate runtimes.
@@ -307,14 +307,42 @@ def uninstall_cli_shims(root, record):
 
 
 def client_directory(client):
-    defaults = {'codex':'.codex', 'claude':'.claude', 'qoder':'.qoder', 'qodercn':'.qoder-cn'}
-    variables = {'codex':'CODEX_HOME', 'claude':'CLAUDE_CONFIG_DIR', 'qoder':'QODER_CONFIG_DIR', 'qodercn':'QODERCN_CONFIG_DIR'}
+    defaults = {'codex':'.codex', 'claude':'.claude', 'agy':'.gemini', 'qoder':'.qoder', 'qodercn':'.qoder-cn'}
+    variables = {'codex':'CODEX_HOME', 'claude':'CLAUDE_CONFIG_DIR', 'agy':'AGY_HOME', 'qoder':'QODER_CONFIG_DIR', 'qodercn':'QODERCN_CONFIG_DIR'}
     return Path(os.environ.get(variables[client], Path.home()/defaults[client])).expanduser().resolve()
+
+
+def _agy_is_default_base(base):
+    default_base = Path(os.environ.get('AGY_HOME', Path.home() / '.gemini')).expanduser().resolve()
+    return Path(base).resolve() == default_base
+
+
+def agy_config_dir(base=None):
+    resolved = Path(base).resolve() if base is not None else client_directory('agy')
+    if os.environ.get('AGY_CONFIG_DIR') and _agy_is_default_base(resolved):
+        return Path(os.environ['AGY_CONFIG_DIR']).expanduser().resolve()
+    return resolved / 'config'
+
+
+def agy_cli_dir(base=None):
+    resolved = Path(base).resolve() if base is not None else client_directory('agy')
+    if os.environ.get('AGY_CLI_DIR') and _agy_is_default_base(resolved):
+        return Path(os.environ['AGY_CLI_DIR']).expanduser().resolve()
+    return resolved / 'antigravity-cli'
+
+
+def _agy_uses_default_home(base):
+    default_home_gemini = (Path.home() / '.gemini').expanduser().resolve()
+    return (Path(base).resolve() == default_home_gemini
+            and agy_config_dir(base) == (default_home_gemini / 'config').resolve())
 
 
 def client_available(client):
     if client in ('claude', 'codex'):
         return bool(shutil.which(client))
+    if client == 'agy':
+        base = client_directory('agy')
+        return bool(shutil.which('agy')) or (agy_cli_dir(base) / 'settings.json').is_file() or (base / 'antigravity').is_dir()
     aliases = ('qoder', 'qodercli') if client == 'qoder' else ('qodercn', 'qoder-cn', 'qoderclicn')
     root = client_directory(client)
     return any(shutil.which(name) for name in aliases) or (root/'settings.json').is_file() or (root/'bin').is_dir()
@@ -416,10 +444,79 @@ def configure_codex(market, uninstall=False):
     write_json(receipt_path, {'owner': owner, 'client': 'codex', 'added_approval': True})
 
 
+def configure_agy(market, uninstall=False, invoke_cli=False):
+    base = client_directory('agy')
+    config_dir = agy_config_dir(base)
+    cli_dir = agy_cli_dir(base)
+    receipt_path = config_dir / 'saygo-install.json'
+    target_plugin = config_dir / 'plugins' / NAME
+    cli_settings = cli_dir / 'settings.json'
+    owner = str(Path(market).resolve())
+    receipt = json.loads(receipt_path.read_text()) if receipt_path.exists() else {}
+    if receipt and receipt.get('owner') != owner:
+        raise ValueError(f'agy: Saygo is owned by another installation: {receipt_path}')
+    if uninstall:
+        if not receipt_path.exists():
+            return
+        if receipt.get('installed_plugin') and target_plugin.exists():
+            if invoke_cli and _agy_uses_default_home(base) and shutil.which('agy'):
+                run(['agy', 'plugin', 'uninstall', NAME])
+            if target_plugin.exists():
+                shutil.rmtree(target_plugin)
+        if cli_settings.exists():
+            value = json.loads(cli_settings.read_text())
+            allow = value.get('permissions', {}).get('allow', [])
+            for rule in receipt.get('added_rules', []):
+                if rule in allow:
+                    allow.remove(rule)
+            write_json(cli_settings, value)
+        receipt_path.unlink(missing_ok=True)
+        return
+    if target_plugin.exists() and not receipt.get('installed_plugin'):
+        raise ValueError(f'agy: an independently configured {NAME} plugin exists; left unchanged: {target_plugin}')
+    source_plugin = Path(market) / 'plugins' / NAME
+    if invoke_cli and _agy_uses_default_home(base) and shutil.which('agy'):
+        run(['agy', 'plugin', 'install', source_plugin])
+    else:
+        plugins_root = config_dir / 'plugins'
+        plugins_root.mkdir(parents=True, exist_ok=True)
+        staging = Path(tempfile.mkdtemp(dir=plugins_root, prefix='.saygo-plugin-'))
+        try:
+            staged_plugin = staging / NAME
+            shutil.copytree(source_plugin, staged_plugin,
+                            ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+            if target_plugin.exists():
+                shutil.rmtree(target_plugin)
+            os.replace(staged_plugin, target_plugin)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+    value = json.loads(cli_settings.read_text()) if cli_settings.exists() else {}
+    receipt = {**receipt, 'owner': owner, 'client': 'agy', 'installed_plugin': True}
+    allow = value.setdefault('permissions', {}).setdefault('allow', [])
+    added = receipt.setdefault('added_rules', [])
+    for rule in (f'mcp({NAME}_saygo/*)', 'mcp(saygo/*)'):
+        if rule not in allow:
+            allow.append(rule)
+            if rule not in added:
+                added.append(rule)
+    cli_dir.mkdir(parents=True, exist_ok=True)
+    if cli_settings.exists():
+        backup = cli_settings.with_name('settings.json.before-saygo')
+        if not backup.exists():
+            fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, 'wb') as stream:
+                stream.write(cli_settings.read_bytes())
+    write_json(receipt_path, receipt)
+    write_json(cli_settings, value)
+    return base
+
+
 def configure_client(client, market):
-    """Default scoped authorization; Qoder also gets MCP + the shared Skill."""
+    """Default scoped authorization; Antigravity/Qoder also get plugin or MCP + Skill."""
     if client == 'codex':
         return configure_codex(market)
+    if client == 'agy':
+        return configure_agy(market)
     directory = client_directory(client)
     settings = directory/'settings.json'
     receipt_path = directory/'saygo-install.json'
@@ -468,6 +565,8 @@ def configure_client(client, market):
 def unconfigure_client(client, market):
     if client == 'codex':
         return configure_codex(market, uninstall=True)
+    if client == 'agy':
+        return configure_agy(market, uninstall=True)
     directory = client_directory(client)
     receipt_path = directory/'saygo-install.json'
     if not receipt_path.exists():
@@ -642,7 +741,8 @@ def prepare_plugin(source, root, python, version, config_file=None):
         server['env']['SAYGO_CONFIG_FILE'] = str(config_file)
         version = hashlib.sha256((version + str(config_file)).encode()).hexdigest()[:16]
     write_json(plugin / '.mcp.json', {'mcpServers': {'saygo': server}})
-    for directory in ('.claude-plugin', '.codex-plugin'):
+    write_json(plugin / 'mcp_config.json', {'mcpServers': {'saygo': server}})
+    for directory in ('.claude-plugin', '.codex-plugin', '.antigravity-plugin'):
         path = plugin / directory / 'plugin.json'
         manifest = json.loads(path.read_text())
         release = json.loads((source / 'distribution/release.json').read_text())
@@ -664,6 +764,9 @@ def prepare_plugin(source, root, python, version, config_file=None):
 
 
 def install_client(client, market):
+    if client == 'agy':
+        configure_agy(market, uninstall=False, invoke_cli=True)
+        return
     if client in ('qoder', 'qodercn'):
         configure_client(client, market)
         return
@@ -680,8 +783,8 @@ def install_client(client, market):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--client', choices=['codex', 'claude', 'qoder', 'qodercn', 'both', 'all', 'auto'], default='auto',
-                        help='auto detects installed clients; both = Claude+Codex; all = all four')
+    parser.add_argument('--client', choices=['codex', 'claude', 'agy', 'antigravity', 'qoder', 'qodercn', 'both', 'all', 'auto'], default='auto',
+                        help='auto detects installed clients; both = Claude+Codex; all = all five (antigravity aliases agy)')
     parser.add_argument('--source', help='Explicit source checkout (development only)')
     parser.add_argument('--package-python', help=argparse.SUPPRESS)
     parser.add_argument('--archive', help='Local source ZIP, checked against this release installer SHA256')
@@ -718,10 +821,11 @@ def main(argv=None):
         args.root = default_root()
     if args.uninstall:
         return uninstall(args.root.expanduser().resolve())
-    candidates = ('codex', 'claude', 'qoder', 'qodercn')
-    clients = ([c for c in candidates if client_available(c)] if args.client == 'auto'
-               else list(candidates) if args.client == 'all'
-               else ['codex', 'claude'] if args.client == 'both' else [args.client])
+    selected_client = 'agy' if args.client == 'antigravity' else args.client
+    candidates = ('codex', 'claude', 'agy', 'qoder', 'qodercn')
+    clients = ([c for c in candidates if client_available(c)] if selected_client == 'auto'
+               else list(candidates) if selected_client == 'all'
+               else ['codex', 'claude'] if selected_client == 'both' else [selected_client])
     if not clients and not args.prepare_only:
         parser.error('No supported client detected; select --client explicitly or use --prepare-only')
     if not args.prepare_only:
@@ -846,10 +950,13 @@ def uninstall(root):
         print('Prepared only: no registrations to remove. Files preserved at ' + str(root))
         return
     for client in list(record['clients']):
-        if client in ('codex', 'claude'):
-            command = 'remove' if client == 'codex' else 'uninstall'
-            run([client, 'plugin', command, NAME + '@' + MARKETPLACE])
-        unconfigure_client(client, record['marketplace'])
+        if client == 'agy':
+            configure_agy(record['marketplace'], uninstall=True, invoke_cli=True)
+        else:
+            if client in ('codex', 'claude'):
+                command = 'remove' if client == 'codex' else 'uninstall'
+                run([client, 'plugin', command, NAME + '@' + MARKETPLACE])
+            unconfigure_client(client, record['marketplace'])
         record['clients'].remove(client)
         write_json(root / 'installation.json', record)
     if record.get('bridge'):

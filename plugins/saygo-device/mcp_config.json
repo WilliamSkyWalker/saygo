@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "saygo": {
+      "command": "python3",
+      "args": [
+        "${PLUGIN_ROOT}/scripts/saygo_mcp.py"
+      ],
+      "env": {
+        "SAYGO_MCP_PROFILE": "device",
+        "PYTHONUNBUFFERED": "1"
+      }
+    }
+  }
+}

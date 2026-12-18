@@ -1,11 +1,12 @@
-"""Prepare a Codex development MCP in this checkout, never in user configuration."""
+"""Prepare a project-local development MCP for Codex and Antigravity, never in user configuration."""
 import argparse
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
 
-from install_agent_plugin import prepare_runtime, parse_toml, write_codex_config
+from install_agent_plugin import prepare_runtime, parse_toml, write_codex_config, write_json
 
 
 def main():
@@ -42,10 +43,30 @@ def main():
     updated = clean.rstrip() + '\n\n' + block
     parse_toml(updated)
     write_codex_config(config, old, updated)
-    skill = root / '.agents' / 'skills' / 'saygo-device'
-    skill.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(root/'plugins/saygo-device/skills/device/SKILL.md', skill/'SKILL.md')
-    print('Development MCP configured only in ' + str(config))
+    dev_server = {
+        'command': str(python),
+        'args': ['-I', str(root / 'scripts/development_mcp.py'), '--profile', 'device'],
+        'env': {'PYTHONUNBUFFERED': '1'},
+    }
+    agents_mcp = root / '.agents' / 'mcp_config.json'
+    agents_data = json.loads(agents_mcp.read_text(encoding='utf-8')) if agents_mcp.exists() else {}
+    existing_agy = agents_data.get('mcpServers', {}).get('saygo')
+    expected_script = str(root / 'scripts/development_mcp.py')
+    if existing_agy is not None and expected_script not in existing_agy.get('args', []):
+        parser.error('Project .agents/mcp_config.json already has independent Saygo configuration; left unchanged')
+    if agents_mcp.exists():
+        backup = agents_mcp.with_name('mcp_config.json.before-saygo')
+        if not backup.exists():
+            fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, 'wb') as stream:
+                stream.write(agents_mcp.read_bytes())
+    agents_data.setdefault('mcpServers', {})['saygo'] = dev_server
+    write_json(agents_mcp, agents_data)
+    for skill_name in ('saygo-device', 'device'):
+        skill = root / '.agents' / 'skills' / skill_name
+        skill.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(root/'plugins/saygo-device/skills/device/SKILL.md', skill/'SKILL.md')
+    print('Development MCP configured only in ' + str(config) + ' and ' + str(agents_mcp))
     print('User MCP, native host registration and browser connection were not changed.')
 
 

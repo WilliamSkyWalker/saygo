@@ -35,8 +35,13 @@ class PluginInstallTests(unittest.TestCase):
             plugin = market / 'plugins/saygo-device'
             claude = json.loads((plugin / '.claude-plugin/plugin.json').read_text())
             codex = json.loads((plugin / '.codex-plugin/plugin.json').read_text())
+            agy = json.loads((plugin / '.antigravity-plugin/plugin.json').read_text())
             mcp = json.loads((plugin / codex['mcpServers']).read_text())
+            agy_mcp = json.loads((plugin / 'mcp_config.json').read_text())
             self.assertEqual(claude['mcpServers'], mcp['mcpServers'])
+            self.assertEqual(agy_mcp['mcpServers'], mcp['mcpServers'])
+            self.assertEqual(agy['version'], codex['version'])
+            self.assertNotIn('mcpServers', agy)
             server = mcp['mcpServers']['saygo']
             self.assertEqual(server['command'], str(python))
             self.assertEqual(server['args'], ['-I', str(root/'update.py'), '--root', str(root), '--serve', '--profile', 'device'])

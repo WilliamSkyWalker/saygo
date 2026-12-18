@@ -25,7 +25,7 @@ pipx install 'saygo-agent-control[mcp]'
 saygo setup --client codex --extension-id ehomcchjfomfkcmbeinlcmpbaamdhfbo
 ```
 
-可选择 claude、both、qoder、qodercn 等客户端，Edge 增加 `--browser edge`。安装器在浏览器所在 OS 注册 native host，WSL 会准备 Windows host。
+可选择 claude、agy（Antigravity）、both、qoder、qodercn 等客户端，Edge 增加 `--browser edge`。安装器在浏览器所在 OS 注册 native host，WSL 会准备 Windows host。
 
 Windows 桌面版、Windows Python 与 WSL 共用同一浏览器桥。新安装默认 `%LOCALAPPDATA%/Saygo/browser-bridge`；发现已有在线桥时保留其目录，包括旧 `%USERPROFILE%/.saygo/browser-bridge`。安装和默认连接检查注册及历史目录，更新原位置启动器，不断开在线 host。发现多个在线桥或 host 无响应时明确报错，不改连另一浏览器。
 

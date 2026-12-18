@@ -370,7 +370,7 @@
 | --- | --- | --- |
 | INSTALL-001 | 虚拟环境（pipx / uv / venv）安装包后 setup 绑定同一隔离环境，依赖已满足时跳过重复 pip 安装；全局/PEP 668 解释器执行 setup 时自动建立独立托管 venv，不修改或绑定全局 Python。 | 已有实现 |
 | INSTALL-002 | 旧复制运行时安装需一次迁移；package 模式不得回落源码 checkout 或 managed 指针。 | 已有实现 |
-| INSTALL-003 | 支持 Codex/Claude/Qoder/QoderCN CLI，客户端共用操作 Skill。 | 已有实现 |
+| INSTALL-003 | 支持 Codex/Claude/Antigravity(agy)/Qoder/QoderCN CLI，客户端共用操作 Skill。 | 已有实现 |
 | INSTALL-004 | 安装自动检测客户端，也支持显式选择；prepare-only 不修改用户注册。 | 已有实现 |
 | INSTALL-005 | 客户端权限仅 Saygo 范围，保留用户已有策略、无关配置和备份。 | 已有实现 |
 | INSTALL-006 | 卸载仅删自身未被修改的注册/权限，不删用户自定义条目与任务证据。 | 已有实现 |

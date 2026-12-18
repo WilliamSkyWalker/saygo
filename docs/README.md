@@ -38,7 +38,7 @@ Windows PowerShell：
 
 安装脚本会创建独立虚拟环境、按系统装齐驱动依赖（macOS 自动含 `mac`，原生 Windows 自动含 `windows`）、将 `saygo` 与 `saygo-mcp` 加入用户 `PATH`，并注册客户端集成与浏览器桥。也可通过 `pipx` 或 `uv tool` 从 PyPI 安装（见[安装指南](common/installation.md)）。
 
-客户端还可选 `claude`、`both`（Claude + Codex）、`qoder`、`qodercn` 或 `all`。Edge 用户在安装参数后增加 `--browser edge`；移动端可增加 `--mobile` 安装 Python 依赖，SDK、Appium 和系统权限按各端指南准备。
+客户端还可选 `claude`、`agy`（Antigravity，别名 `antigravity`）、`both`（Claude + Codex）、`qoder`、`qodercn` 或 `all`。Edge 用户在安装参数后增加 `--browser edge`；移动端可增加 `--mobile` 安装 Python 依赖，SDK、Appium 和系统权限按各端指南准备。
 
 浏览器任务还需完成以下步骤：
 
@@ -141,7 +141,7 @@ Windows PowerShell:
 
 The installer provisions an isolated virtual environment, installs platform driver dependencies (`mac` on macOS, `windows` on native Windows), adds `saygo` and `saygo-mcp` to your user `PATH`, and configures the client plugin and browser bridge. Installing from PyPI with `pipx` or `uv tool` is also supported (see the [installation guide](common/installation.md)).
 
-Other client choices are `claude`, `both` (Claude + Codex), `qoder`, `qodercn`, and `all`. For Edge, append `--browser edge`. For mobile devices, `--mobile` installs Python dependencies; follow the platform guides for SDKs, Appium, and system permissions.
+Other client choices are `claude`, `agy` (Antigravity, alias `antigravity`), `both` (Claude + Codex), `qoder`, `qodercn`, and `all`. For Edge, append `--browser edge`. For mobile devices, `--mobile` installs Python dependencies; follow the platform guides for SDKs, Appium, and system permissions.
 
 Browser tasks also require these steps:
 
