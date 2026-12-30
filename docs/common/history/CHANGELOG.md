@@ -1,8 +1,15 @@
 # 更新历史
 
 本页记录产品行为变化、升级方式和验收边界；发布状态与构建成功分开记录。
-浏览器扩展版本可独立于 Python 包版本。本次发布进度见 [1.0.3 记录](release-1.0.3.md)，上一版见 [1.0.2](release-1.0.2.md)，此前发布验证见 [1.0.1](release-1.0.1.md)、[1.0.0](release-1.0.0.md)、[0.4.21](release-0.4.21.md)，
+浏览器扩展版本可独立于 Python 包版本。本次发布进度见 [1.0.4 记录](release-1.0.4.md)，上一版见 [1.0.3](release-1.0.3.md)，此前发布验证见 [1.0.2](release-1.0.2.md)、[1.0.1](release-1.0.1.md)、[1.0.0](release-1.0.0.md)、[0.4.21](release-0.4.21.md)，
 先前的更新提醒修复见 [0.4.14 测试记录](release-0.4.14.md)。
+
+## 1.0.4 — 2026-12-30（发布进行中，详见证据归档）
+
+- 新增操作录制命令 `saygo record {start,stop,status,list,from-task,convert}` 与双模式/混合回放命令 `saygo replay <file> [--mode tree|image|hybrid]`：录制经由 `saygo device` / `saygo task` 派发的操作、高 DPI 标记裁剪图与控件定位特征，编译为无原始坐标的 `version: 2` `.locator.json`（保留 `locator.tree` / `locator.image` 与 `element_check`）以及通过 `gherkin.parse_feature` 校验的中文视觉 BDD `.feature` / `.md` 用例。
+- 密码框输入、`.env` / `_accounts.json` 凭据与邮箱落盘前自动脱敏为 `${PASSWORD}` / `${EMAIL}`；被拒绝动作不入有效步骤，`needs_review` 动作隔离待 `resolve` 核对；`saygo workflow` 保持严格 `version: 1` 校验。
+- Windows 平台（`windows_runner.ps1` / `desktop_win.py`）新增 UIA + MSAA 融合与 Win32 密码框检测、纯数字句柄 `AutomationId` 过滤及最内层业务容器消歧；浏览器平台新增共享 DOM 定位（`browser_dom_locator.py`），同步接入 **Saygo Browser 扩展 `1.0.1`**、Playwright CDP 与 Selenium（支持 Shadow DOM、密码框与 `<canvas>` 识别、DFS 语义文本优先的容器消歧与视口外滚动定位），并更新 `https://saygo.work/privacy.html` 披露隔离定位操作。
+- 真实 Windows 11 x64 交互桌面会话已完成 WinForms、Google Chrome 159（Playwright CDP）与 Chromium 161（真实加载 `extensions/saygo-browser` 扩展）零 Mock 端到端录制/编译/跨尺寸重排回放验收；macOS/Android/iOS 元素树定位与原生桌面安装包不在本轮验收/发布范围。完整 CI 与产物核对见[本版记录](release-1.0.4.md)。
 
 ## 1.0.3 — 2026-12-18（PyPI / GitHub Release / 官网已发布）
 

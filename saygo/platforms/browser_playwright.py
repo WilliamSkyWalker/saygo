@@ -285,6 +285,22 @@ class PlaywrightBrowserPlatform(Platform):
     def open_target(self, target):
         self.page.goto(target, wait_until="domcontentloaded")
 
+    def inspect_point(self, x: int, y: int) -> dict:
+        """Inspect the DOM control at viewport CSS coordinates for recording."""
+        from .browser_dom_locator import INSPECT_POINT_JS, normalize_inspect_result
+        data = self.page.evaluate(INSPECT_POINT_JS, {"x": int(x), "y": int(y)})
+        return normalize_inspect_result(data or {})
+
+    def locate_element(self, tree_locator: dict, *, timeout_s: float = 3.0, allow_zero: bool = False) -> dict:
+        """Resolve a structured DOM tree locator on the bound Playwright page."""
+        from .browser_dom_locator import LOCATE_ELEMENT_JS, poll_locate
+        return poll_locate(
+            lambda payload: self.page.evaluate(LOCATE_ELEMENT_JS, payload),
+            tree_locator,
+            timeout_s=timeout_s,
+            allow_zero=allow_zero,
+        )
+
     def _handle_platform_action(self, action):
         kind = action["type"]
         if kind == "select_page":

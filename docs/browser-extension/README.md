@@ -125,6 +125,8 @@ saygo device screenshot --session browser-test
 
 此动作和逻辑选页属于 1.0.0，需要匹配的 Python runtime 与扩展，发布状态见[1.0.0 记录](../common/history/release-1.0.0.md)。普通左键 `tap` 保留原语义：`target="_blank"` 或脚本弹窗可能触发 Chrome 原生前置。后台链接动作是独立 URL 导航，不执行点击处理器或保留 opener，也不承诺完整复制链接的 referrer/命名窗口语义；非链接、下载和非 HTTP(S) 链接明确拒绝。跨域 frame、Shadow DOM 和任意 JavaScript 弹窗尚未验收。不得自动重试为普通点击或事后抢回其他应用焦点；页面与结果仍须核验。
 
+扩展 1.0.1 配套 Saygo 1.0.4+ 新增用于显式录制（`saygo record`）和元素树定位回放（`saygo replay`）的固定隔离环境操作 `inspect_point` 与 `locate_element`：仅在用户开启录制或回放元素定位脚本时在绑定标签页运行内置隔离脚本，支持 Shadow DOM、密码框标记（不读取输入框值）、最内层业务容器消歧与视口外滚动定位，不向视觉决策模型暴露 DOM 树，也不接受任意外部脚本。发布与商店审核状态见[1.0.4 记录](../common/history/release-1.0.4.md)。
+
 工作流资源指定 `{"web":{"kind":"browser","session":"browser-test","backend":"extension"}}`。页面动作使用 `new_page/select_page/close_page`；后续步骤可引用 `{"$ref":"steps.create.created_page_id"}`。动作仍需新观察及持久意图，结果不明须人工核对。
 
 新标签/弹窗自动可发现但不替换已选目标。人工步骤让用户在原页面工作，之后显式 resume 并独立检查结果。见[扩展接管示例](../../examples/workflows/extension_handoff.json)和[工作流](../common/workflows.md)；示例 URL 检查只证明导航，不证明支付成功。

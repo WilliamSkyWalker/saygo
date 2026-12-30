@@ -119,6 +119,21 @@ class ExtensionBrowserPlatform(Platform):
         """Open the ordinary HTTP(S) anchor URL at a point without click handlers."""
         return self._call("open_link_background", x=x, y=y)["page_id"]
 
+    def inspect_point(self, x: int, y: int) -> dict:
+        """Inspect the DOM control at viewport CSS coordinates inside an isolated world."""
+        from .browser_dom_locator import normalize_inspect_result
+        return normalize_inspect_result(self._call("inspect_point", x=int(x), y=int(y)))
+
+    def locate_element(self, tree_locator: dict, *, timeout_s: float = 3.0, allow_zero: bool = False) -> dict:
+        """Resolve a structured DOM tree locator inside the bound tab."""
+        from .browser_dom_locator import poll_locate
+        return poll_locate(
+            lambda payload: self._call("locate_element", locator=payload),
+            tree_locator,
+            timeout_s=timeout_s,
+            allow_zero=allow_zero,
+        )
+
     def long_press(self, x, y, duration=1):
         self._call("long_press", x=x, y=y, duration=duration)
 

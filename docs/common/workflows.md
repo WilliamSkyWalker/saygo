@@ -65,7 +65,7 @@ browser 资源默认使用 Playwright/CDP，可显式配置 `"backend": "seleniu
 
 ## 步骤与数据传递
 
-`version: 1`，`resources` 是资源名到规格的映射，`steps` 按列表顺序执行；每个 step 的 `id` 唯一。
+`saygo workflow` 严格校验 `version: 1`；由 `saygo record convert --target locator` 生成并通过 `saygo replay` 执行的元素定位工作流使用 `version: 2`，在保留同样状态机、观察与不确定动作保护的基础上扩展 `locate_action`（支持 `tree` / `image` / `hybrid` 模式、无原始录制坐标落盘）与 `element_check` 步骤，并在执行前静态预检全部步骤的定位器与平台能力。`resources` 是资源名到规格的映射，`steps` 按列表顺序执行；每个 step 的 `id` 唯一。
 
 | kind | 行为 | 必需字段 |
 |---|---|---|

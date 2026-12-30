@@ -6,7 +6,7 @@ from saygo.logger import set_level
 
 
 def build_parser():
-    from saygo.commands import background, device, figma, probes, run, targets, toolchain, task, doctor
+    from saygo.commands import background, device, figma, probes, record, replay, run, targets, toolchain, task, doctor
     from saygo.runtime import cli as workflow
 
     parser = argparse.ArgumentParser(description="Saygo — visual device control for AI agents")
@@ -21,7 +21,7 @@ def build_parser():
     init = sub.add_parser("init", help="Create default .env config file")
     init.add_argument('--user', action='store_true', help='Create user config at ~/.saygo/config.env')
     init.set_defaults(handler=lambda args: init_config(user=args.user))
-    for commands in (targets, run, toolchain, device, probes, background, figma, workflow, task, doctor):
+    for commands in (targets, run, toolchain, device, probes, background, figma, workflow, task, doctor, record, replay):
         commands.register(sub)
     return parser
 

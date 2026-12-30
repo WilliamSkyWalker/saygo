@@ -162,7 +162,14 @@ class InteractiveRuntime(Runtime):
             self.store.save(state, "step_submitted", {"step": step["id"], "request_id": request_id})
             if note:
                 self.store.save(state, "agent_annotation", {"step": step["id"], "note": note})
+            session_name = state["workflow"]["resources"][resource].get("session")
+            rec_op_id = None
             try:
+                from saygo.recording import active_recording_id
+                if session_name and active_recording_id(session_name):
+                    step["_semantic_hint"] = note
+                    step["_recording_session"] = session_name
+                    step["_recording_request_id"] = request_id
                 self._action(state, step, {"steps": state["outputs"], "inputs": {}})
             except Exception as exc:
                 state["error"] = f"{type(exc).__name__}: {exc}"
@@ -173,6 +180,10 @@ class InteractiveRuntime(Runtime):
                     state["status"] = "idle"
                 self.store.save(state, "action_failed", {"step": step["id"], "error": state["error"]})
                 return state
+            finally:
+                step.pop("_semantic_hint", None)
+                step.pop("_recording_session", None)
+                step.pop("_recording_request_id", None)
             if state["status"] != "running":
                 return state
             state["status"] = "idle"
@@ -208,6 +219,15 @@ class InteractiveRuntime(Runtime):
             state.update(status="idle", pending=None, observations={}, error=None)
             state["cursor"] = len(state["workflow"]["steps"])
             self.store.save(state, "action_resolved", {"action_id": pending["id"], "outcome": outcome, "note": note})
+            res_spec = state["workflow"]["resources"].get(pending.get("resource") or "")
+            if isinstance(res_spec, dict) and res_spec.get("session"):
+                from saygo.recording import resolve_recorded_action
+                resolve_recorded_action(
+                    res_spec["session"],
+                    pending["id"],
+                    applied=(outcome == "completed"),
+                    note=note,
+                )
             # not_executed also requires a new observation and a new explicit request.
             return state
 

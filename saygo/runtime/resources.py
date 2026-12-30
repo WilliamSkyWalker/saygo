@@ -175,6 +175,23 @@ class VisualResource:
                           events=platform.drain_events())
         return result
 
+    def locate_tree(self, tree_locator, *, timeout_s=3.0, allow_zero=False):
+        """Resolve a structured tree locator on the bound platform without mutating state."""
+        platform = self._attach()
+        locator_fn = getattr(platform, "locate_element", None)
+        if not callable(locator_fn):
+            err = PreconditionError(
+                f"Platform '{self.spec.get('kind')}' does not support tree element location"
+            )
+            err.dispatched = False
+            raise err
+        try:
+            return locator_fn(tree_locator, timeout_s=timeout_s, allow_zero=allow_zero)
+        except Exception as exc:
+            err = PreconditionError(str(exc))
+            err.dispatched = False
+            raise err from exc
+
     def close(self):
         if self.platform is None:
             return

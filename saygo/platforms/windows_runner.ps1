@@ -526,6 +526,457 @@ function Post-Key([IntPtr]$hwnd, [int]$vk, [bool]$up, [bool]$alt) {
     [void][SaygoNative]::PostMessageW($hwnd, [uint32]$msg, [UIntPtr]([uint64]$vk), (Make-KeyLParam $vk $up $alt))
 }
 
+# --- UI Automation + MSAA element inspection and scoped location ---
+
+function Get-MsaaInfo([IntPtr]$hwnd) {
+    if ($hwnd -eq [IntPtr]::Zero) { return $null }
+    try {
+        $iid = [Guid]"618736E0-3C3D-11CF-810C-00AA00389B71"
+        $acc = $null
+        if ([SaygoNative]::AccessibleObjectFromWindow($hwnd, [uint32]4294967292, [ref]$iid, [ref]$acc) -ne 0 -or $null -eq $acc) {
+            return $null
+        }
+        $role = 0; $state = 0; $name = ""
+        try { $role = [int]$acc.accRole(0) } catch { }
+        try { $state = [int]$acc.accState(0) } catch { }
+        try {
+            $rawName = $acc.accName(0)
+            if ($null -ne $rawName) { $name = ([string]$rawName).Trim() }
+        } catch { }
+        $mapped = switch ($role) {
+            43 { "Button" }
+            57 { "SplitButton" }
+            62 { "SplitButton" }
+            42 { "Edit" }
+            41 { "Text" }
+            44 { "CheckBox" }
+            45 { "RadioButton" }
+            46 { "ComboBox" }
+            33 { "List" }
+            34 { "ListItem" }
+            28 { "DataItem" }
+            20 { "Group" }
+            12 { "MenuItem" }
+            30 { "Hyperlink" }
+            37 { "TabItem" }
+            36 { "TreeItem" }
+            10 { "Pane" }
+            default { "" }
+        }
+        return @{ Role=$role; ControlType=$mapped; Name=$name; State=$state; Protected=(($state -band 0x20000000) -ne 0) }
+    } catch { return $null }
+}
+
+function Get-ShortControlType([Windows.Automation.AutomationElement]$el) {
+    $ct = ""
+    try {
+        $prog = [string]$el.Current.ControlType.ProgrammaticName
+        $ct = if ($prog.StartsWith("ControlType.")) { $prog.Substring(12) } else { $prog }
+    } catch { $ct = "" }
+    if ($ct -eq "Pane" -or [string]::IsNullOrWhiteSpace($ct)) {
+        try {
+            $h = [IntPtr][int64]$el.Current.NativeWindowHandle
+            if ($h -ne [IntPtr]::Zero) {
+                $msaa = Get-MsaaInfo $h
+                if ($msaa -and $msaa.ControlType) { return $msaa.ControlType }
+            }
+        } catch { }
+    }
+    return $ct
+}
+
+function Test-IsPasswordElement([Windows.Automation.AutomationElement]$el) {
+    try {
+        if ([bool]$el.Current.IsPassword) { return $true }
+    } catch { }
+    try {
+        $h = [IntPtr][int64]$el.Current.NativeWindowHandle
+        if ($h -ne [IntPtr]::Zero) {
+            $cls = Get-WindowClass $h
+            if ($cls -match '^(Edit$|RichEdit|WindowsForms\d+\.(EDIT|RichEdit))') {
+                $pwdChar = [int64][SaygoNative]::SendMessageW($h, 0x00D2, [UIntPtr]::Zero, [IntPtr]::Zero)
+                if ($pwdChar -ne 0) { return $true }
+                if (([SaygoNative]::GetWindowLong($h, -16) -band 0x0020) -ne 0) { return $true }
+            }
+            $msaa = Get-MsaaInfo $h
+            if ($msaa -and $msaa.Protected) { return $true }
+        }
+    } catch { }
+    return $false
+}
+
+function Get-EffectiveElementName([Windows.Automation.AutomationElement]$el, [string]$effectiveType) {
+    $nm = ""
+    try { $nm = ([string]$el.Current.Name).Trim() } catch { }
+    if (-not $nm -and $effectiveType -ne "Pane") {
+        try {
+            $h = [IntPtr][int64]$el.Current.NativeWindowHandle
+            if ($h -ne [IntPtr]::Zero) {
+                $msaa = Get-MsaaInfo $h
+                if ($msaa -and $msaa.Name) { $nm = $msaa.Name }
+            }
+        } catch { }
+    }
+    return $nm
+}
+
+function Get-StableAutomationId([Windows.Automation.AutomationElement]$el) {
+    try {
+        $aid = [string]$el.Current.AutomationId
+        if ([string]::IsNullOrWhiteSpace($aid)) { return "" }
+        $aid = $aid.Trim()
+        $hwndStr = [string]$el.Current.NativeWindowHandle
+        if ($aid -eq $hwndStr -or $aid -match '^\d+$') { return "" }
+        return $aid
+    } catch { return "" }
+}
+
+function Get-LabeledByName([Windows.Automation.AutomationElement]$el) {
+    try {
+        $lbl = $el.GetCurrentPropertyValue([Windows.Automation.AutomationElement]::LabeledByProperty)
+        if ($lbl -is [Windows.Automation.AutomationElement]) {
+            return ([string]$lbl.Current.Name).Trim()
+        }
+    } catch { }
+    return ""
+}
+
+function Get-SafeElementValue([Windows.Automation.AutomationElement]$el) {
+    try {
+        if (Test-IsPasswordElement $el) { return "" }
+        $vp = $null
+        if ($el.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) {
+            $val = [string]$vp.Current.Value
+            if ($null -ne $val) { return $val }
+        }
+        $nativeHwnd = [int64]$el.Current.NativeWindowHandle
+        if ($nativeHwnd -ne 0) {
+            return (Get-WindowTitle ([IntPtr]$nativeHwnd))
+        }
+    } catch { }
+    return ""
+}
+
+function Get-ElementRectInfo([Windows.Automation.AutomationElement]$el) {
+    try {
+        $r = $el.Current.BoundingRectangle
+        if ($r.IsEmpty) { return $null }
+        if ([double]::IsInfinity($r.Left) -or [double]::IsInfinity($r.Top) -or
+            [double]::IsInfinity($r.Width) -or [double]::IsInfinity($r.Height) -or
+            [double]::IsNaN($r.Left) -or [double]::IsNaN($r.Top) -or
+            [double]::IsNaN($r.Width) -or [double]::IsNaN($r.Height)) { return $null }
+        if ($r.Width -le 0 -or $r.Height -le 0) { return $null }
+        return @{ Left=[double]$r.Left; Top=[double]$r.Top; Width=[double]$r.Width; Height=[double]$r.Height;
+                  Right=([double]$r.Left + [double]$r.Width); Bottom=([double]$r.Top + [double]$r.Height);
+                  Area=([double]$r.Width * [double]$r.Height) }
+    } catch { return $null }
+}
+
+function Test-RectContains([hashtable]$rect, [int]$x, [int]$y) {
+    if ($null -eq $rect) { return $false }
+    return ($x -ge $rect.Left -and $x -le $rect.Right -and $y -ge $rect.Top -and $y -le $rect.Bottom)
+}
+
+function Get-RuntimeKey([Windows.Automation.AutomationElement]$el) {
+    try {
+        $rid = $el.GetRuntimeId()
+        if ($rid -and $rid.Length -gt 0) { return ($rid -join '.') }
+    } catch { }
+    $r = Get-ElementRectInfo $el
+    $pos = if ($r) { "$($r.Left),$($r.Top),$($r.Width),$($r.Height)" } else { "0" }
+    return "$(Get-ShortControlType $el)|$($el.Current.Name)|$pos"
+}
+
+function Test-SameElement([Windows.Automation.AutomationElement]$a, [Windows.Automation.AutomationElement]$b) {
+    if ($null -eq $a -or $null -eq $b) { return $false }
+    try { return [Windows.Automation.Automation]::Compare($a, $b) } catch { }
+    return ((Get-RuntimeKey $a) -eq (Get-RuntimeKey $b))
+}
+
+function Test-HasInteractivePattern([Windows.Automation.AutomationElement]$el) {
+    $patterns = @(
+        [Windows.Automation.InvokePattern]::Pattern,
+        [Windows.Automation.ValuePattern]::Pattern,
+        [Windows.Automation.TogglePattern]::Pattern,
+        [Windows.Automation.SelectionItemPattern]::Pattern,
+        [Windows.Automation.ExpandCollapsePattern]::Pattern,
+        [Windows.Automation.RangeValuePattern]::Pattern
+    )
+    foreach ($pat in $patterns) {
+        try {
+            $obj = $null
+            if ($el.TryGetCurrentPattern($pat, [ref]$obj)) { return $true }
+        } catch { }
+    }
+    return $false
+}
+
+function Get-OpaqueCanvasReason([Windows.Automation.AutomationElement]$el) {
+    $ct = Get-ShortControlType $el
+    if ($ct -eq 'Window') { return 'root_window_only' }
+    if ($ct -eq 'Pane') { return 'opaque_container_or_canvas' }
+    if ($ct -eq 'Custom') {
+        $aid = Get-StableAutomationId $el
+        $name = ([string]$el.Current.Name).Trim()
+        if (-not (Test-HasInteractivePattern $el) -and [string]::IsNullOrWhiteSpace($aid) -and [string]::IsNullOrWhiteSpace($name)) {
+            return 'opaque_container_or_canvas'
+        }
+    }
+    return $null
+}
+
+function Find-DeepestElementAt([Windows.Automation.AutomationElement]$root, [int]$screenX, [int]$screenY) {
+    $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
+    $stack = [Collections.Generic.Stack[object]]::new()
+    $stack.Push(@{ Node=$root; Depth=0 })
+    $best = $null
+    $bestDepth = -1
+    $bestArea = [double]::MaxValue
+    $visited = 0
+    while ($stack.Count -gt 0 -and $visited -lt 1500) {
+        $item = $stack.Pop()
+        $node = $item.Node
+        $depth = [int]$item.Depth
+        $visited += 1
+        try {
+            if ($node.Current.ProcessId -ne $script:TargetProcessId) { continue }
+            if ($node.Current.IsOffscreen) { continue }
+        } catch { continue }
+        $rect = Get-ElementRectInfo $node
+        if ($rect -and (Test-RectContains $rect $screenX $screenY)) {
+            if ($depth -gt $bestDepth -or ($depth -eq $bestDepth -and $rect.Area -lt $bestArea)) {
+                $best = $node
+                $bestDepth = $depth
+                $bestArea = $rect.Area
+            }
+        }
+        try {
+            $child = $walker.GetFirstChild($node)
+            while ($null -ne $child -and $visited -lt 1500) {
+                $stack.Push(@{ Node=$child; Depth=($depth + 1) })
+                $child = $walker.GetNextSibling($child)
+            }
+        } catch { }
+    }
+    if ($null -eq $best) { return $null }
+    # Promote inner Text/Image glyph inside a clickable control (e.g. Button) up to 2 hops.
+    $ct = Get-ShortControlType $best
+    if ($ct -in @('Text', 'Image')) {
+        $cur = $best
+        for ($hop = 0; $hop -lt 2; $hop++) {
+            try { $parent = $walker.GetParent($cur) } catch { break }
+            if ($null -eq $parent -or (Test-SameElement $parent $root)) { break }
+            $pct = Get-ShortControlType $parent
+            $prect = Get-ElementRectInfo $parent
+            if ($pct -in @('Button', 'ListItem', 'MenuItem', 'Hyperlink', 'CheckBox', 'RadioButton', 'TabItem', 'SplitButton') -and
+                (Test-RectContains $prect $screenX $screenY)) {
+                return $parent
+            }
+            $cur = $parent
+        }
+    }
+    return $best
+}
+
+function Get-ScopeCandidateTexts([Windows.Automation.AutomationElement]$container, [string]$excludeName) {
+    $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
+    $queue = [Collections.Generic.Queue[object]]::new()
+    $queue.Enqueue(@{ Node=$container; Depth=0 })
+    $texts = [Collections.Generic.List[string]]::new()
+    $seen = [Collections.Generic.HashSet[string]]::new()
+    $visited = 0
+    while ($queue.Count -gt 0 -and $visited -lt 40) {
+        $item = $queue.Dequeue()
+        $node = $item.Node
+        $depth = [int]$item.Depth
+        $visited += 1
+        try {
+            if ($node.Current.IsOffscreen -or (Test-IsPasswordElement $node)) { continue }
+            $ct = Get-ShortControlType $node
+            $nm = Get-EffectiveElementName $node $ct
+            if (-not [string]::IsNullOrWhiteSpace($nm) -and $nm.Length -le 80 -and $nm -ne $excludeName) {
+                if (($depth -eq 0 -and $ct -ne 'Pane') -or $ct -in @('Text', 'HeaderItem', 'DataItem', 'ListItem', 'Group')) {
+                    if ($seen.Add($nm)) { $texts.Add($nm) }
+                }
+            }
+        } catch { continue }
+        if ($depth -lt 3) {
+            try {
+                $child = $walker.GetFirstChild($node)
+                while ($null -ne $child -and $visited -lt 40) {
+                    $queue.Enqueue(@{ Node=$child; Depth=($depth + 1) })
+                    $child = $walker.GetNextSibling($child)
+                }
+            } catch { }
+        }
+    }
+    return @($texts.ToArray())
+}
+
+function Test-TargetMatches([Windows.Automation.AutomationElement]$cand, $target) {
+    if ($null -eq $cand -or $null -eq $target) { return $false }
+    try {
+        if ($cand.Current.ProcessId -ne $script:TargetProcessId) { return $false }
+        if ($cand.Current.IsOffscreen) { return $false }
+    } catch { return $false }
+    if ($null -eq (Get-ElementRectInfo $cand)) { return $false }
+    $ct = Get-ShortControlType $cand
+    if ($target.control_type -and $ct -ne [string]$target.control_type) { return $false }
+    if ($target.automation_id) {
+        if ((Get-StableAutomationId $cand) -ne [string]$target.automation_id) { return $false }
+    }
+    if ($target.name) {
+        if ((Get-EffectiveElementName $cand $ct) -ne ([string]$target.name).Trim()) { return $false }
+    }
+    if ($target.name_contains) {
+        $candName = Get-EffectiveElementName $cand $ct
+        if ($candName.IndexOf(([string]$target.name_contains).Trim(), [StringComparison]::OrdinalIgnoreCase) -lt 0) { return $false }
+    }
+    if ($target.labeled_by) {
+        if ((Get-LabeledByName $cand) -ne ([string]$target.labeled_by).Trim()) { return $false }
+    }
+    return $true
+}
+
+function Test-ScopeContainerMatches([Windows.Automation.AutomationElement]$cand, $scope) {
+    if ($null -eq $cand -or $null -eq $scope) { return $false }
+    try {
+        if ($cand.Current.ProcessId -ne $script:TargetProcessId) { return $false }
+        if ($cand.Current.IsOffscreen) { return $false }
+    } catch { return $false }
+    if ($scope.control_type -and (Get-ShortControlType $cand) -ne [string]$scope.control_type) { return $false }
+    if ($scope.automation_id -and (Get-StableAutomationId $cand) -ne [string]$scope.automation_id) { return $false }
+    if ($scope.has_text) {
+        $needle = ([string]$scope.has_text).Trim()
+        $texts = Get-ScopeCandidateTexts $cand ""
+        $hit = $false
+        foreach ($t in $texts) {
+            if ($t -eq $needle -or $t.IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                $hit = $true; break
+            }
+        }
+        if (-not $hit) { return $false }
+    }
+    return $true
+}
+
+function Collect-Descendants([Windows.Automation.AutomationElement]$root, [int]$maxNodes = 1500) {
+    $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
+    $stack = [Collections.Generic.Stack[object]]::new()
+    $result = [Collections.Generic.List[object]]::new()
+    try {
+        $child = $walker.GetFirstChild($root)
+        while ($null -ne $child) {
+            $stack.Push($child)
+            $child = $walker.GetNextSibling($child)
+        }
+    } catch { }
+    while ($stack.Count -gt 0 -and $result.Count -lt $maxNodes) {
+        $node = $stack.Pop()
+        $result.Add($node)
+        try {
+            $c = $walker.GetFirstChild($node)
+            while ($null -ne $c -and ($result.Count + $stack.Count) -lt $maxNodes) {
+                $stack.Push($c)
+                $c = $walker.GetNextSibling($c)
+            }
+        } catch { }
+    }
+    return @($result.ToArray())
+}
+
+function Test-IsDescendantOf([Windows.Automation.AutomationElement]$node, [Windows.Automation.AutomationElement]$ancestor, [Windows.Automation.AutomationElement]$stopAt) {
+    $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
+    $cur = $node
+    for ($i = 0; $i -lt 32; $i++) {
+        try { $p = $walker.GetParent($cur) } catch { return $false }
+        if ($null -eq $p) { return $false }
+        if (Test-SameElement $p $ancestor) { return $true }
+        if ($null -ne $stopAt -and (Test-SameElement $p $stopAt)) { return $false }
+        $cur = $p
+    }
+    return $false
+}
+
+function Find-ScopedTargets([Windows.Automation.AutomationElement]$root, $scope, $target) {
+    $all = Collect-Descendants $root 1500
+    $matched = [Collections.Generic.List[object]]::new()
+    $seen = [Collections.Generic.HashSet[string]]::new()
+    if ($null -eq $scope) {
+        foreach ($node in $all) {
+            if (Test-TargetMatches $node $target) {
+                $k = Get-RuntimeKey $node
+                if ($seen.Add($k)) { $matched.Add($node) }
+            }
+        }
+        return @($matched.ToArray())
+    }
+    $scopeCandidates = [Collections.Generic.List[object]]::new()
+    foreach ($node in $all) {
+        if (Test-ScopeContainerMatches $node $scope) { $scopeCandidates.Add($node) }
+    }
+    # Innermost Scope Container rule: drop any container that encloses another matching scope container.
+    $innermost = [Collections.Generic.List[object]]::new()
+    foreach ($sc in $scopeCandidates) {
+        $hasInner = $false
+        foreach ($other in $scopeCandidates) {
+            if (-not (Test-SameElement $sc $other) -and (Test-IsDescendantOf $other $sc $root)) {
+                $hasInner = $true; break
+            }
+        }
+        if (-not $hasInner) { $innermost.Add($sc) }
+    }
+    foreach ($sc in $innermost) {
+        $subNodes = Collect-Descendants $sc 400
+        foreach ($node in $subNodes) {
+            if (Test-TargetMatches $node $target) {
+                $k = Get-RuntimeKey $node
+                if ($seen.Add($k)) { $matched.Add($node) }
+            }
+        }
+    }
+    return @($matched.ToArray())
+}
+
+function Build-ElementTargetSpec([Windows.Automation.AutomationElement]$el) {
+    $ct = Get-ShortControlType $el
+    $aid = Get-StableAutomationId $el
+    $name = Get-EffectiveElementName $el $ct
+    $labeledBy = Get-LabeledByName $el
+    $isPwd = Test-IsPasswordElement $el
+    if ($ct -in @('Edit', 'Document') -and -not $isPwd -and $name) {
+        $liveVal = (Get-SafeElementValue $el).Trim()
+        if ($liveVal -and $name -eq $liveVal) { $name = "" }
+    }
+    $spec = @{ control_type=$ct }
+    if ($aid) { $spec.automation_id = $aid }
+    if ($name) { $spec.name = $name }
+    if ($labeledBy -and $labeledBy -ne $name) { $spec.labeled_by = $labeledBy }
+    return $spec
+}
+
+function Format-LocatedMatch([Windows.Automation.AutomationElement]$el) {
+    $rect = Get-ElementRectInfo $el
+    $relLeft = [int][Math]::Round($rect.Left - $script:Rect.Left)
+    $relTop = [int][Math]::Round($rect.Top - $script:Rect.Top)
+    $relW = [int][Math]::Round($rect.Width)
+    $relH = [int][Math]::Round($rect.Height)
+    $cx = [int][Math]::Round($rect.Left + $rect.Width / 2.0 - $script:Rect.Left)
+    $cy = [int][Math]::Round($rect.Top + $rect.Height / 2.0 - $script:Rect.Top)
+    $ct = Get-ShortControlType $el
+    $isPwd = Test-IsPasswordElement $el
+    return @{
+        x=$cx; y=$cy
+        bounds=@($relLeft, $relTop, $relW, $relH)
+        control_type=$ct
+        automation_id=(Get-StableAutomationId $el)
+        name=(Get-EffectiveElementName $el $ct)
+        value=$(if ($isPwd) { "" } else { Get-SafeElementValue $el })
+        is_enabled=[bool]$el.Current.IsEnabled
+        is_password=$isPwd
+    }
+}
+
 while (($line = [Console]::In.ReadLine()) -ne $null) {
     if ([string]::IsNullOrWhiteSpace($line)) { continue }
     $request = $null
@@ -813,6 +1264,124 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
             "open" {
                 Start-Process -FilePath ([string]$request.target) | Out-Null
                 Write-Response @{ id=$request.id; ok=$true }
+            }
+            "inspect_point" {
+                if (-not (Refresh-TargetWindow)) { throw "Target window '$($script:App)' was not found." }
+                $winW = [int]($script:Rect.Right - $script:Rect.Left)
+                $winH = [int]($script:Rect.Bottom - $script:Rect.Top)
+                $rx = [int]$request.x; $ry = [int]$request.y
+                if ($rx -lt 0 -or $ry -lt 0 -or $rx -ge $winW -or $ry -ge $winH) {
+                    throw "Inspect coordinates ($rx,$ry) are outside target window (${winW}x${winH})."
+                }
+                $sx = [int]$script:Rect.Left + $rx
+                $sy = [int]$script:Rect.Top + $ry
+                $root = [Windows.Automation.AutomationElement]::FromHandle($script:Hwnd)
+                $hit = Find-DeepestElementAt $root $sx $sy
+                if ($null -eq $hit) {
+                    Write-Response @{ id=$request.id; ok=$true; data=@{
+                        tree_verified=$false; fallback_reason='no_uia_element_at_point';
+                        is_password=$false; scope=$null; target=$null; bounds=$null; visible_label=''
+                    }}
+                    break
+                }
+                $hitRect = Get-ElementRectInfo $hit
+                $relBounds = if ($hitRect) {
+                    @([int][Math]::Round($hitRect.Left - $script:Rect.Left),
+                      [int][Math]::Round($hitRect.Top - $script:Rect.Top),
+                      [int][Math]::Round($hitRect.Width),
+                      [int][Math]::Round($hitRect.Height))
+                } else { $null }
+                $hitCt = Get-ShortControlType $hit
+                $isPwd = Test-IsPasswordElement $hit
+                $visLabel = Get-EffectiveElementName $hit $hitCt
+                if (-not $visLabel) { $visLabel = Get-LabeledByName $hit }
+                $opaqueReason = Get-OpaqueCanvasReason $hit
+                if ($opaqueReason) {
+                    Write-Response @{ id=$request.id; ok=$true; data=@{
+                        tree_verified=$false; fallback_reason=$opaqueReason;
+                        is_password=$isPwd; scope=$null;
+                        target=@{ control_type=$hitCt };
+                        bounds=$relBounds; visible_label=$visLabel
+                    }}
+                    break
+                }
+                $targetSpec = Build-ElementTargetSpec $hit
+                $matches = @(Find-ScopedTargets $root $null $targetSpec)
+                if ($matches.Count -eq 1 -and (Test-SameElement $matches[0] $hit)) {
+                    Write-Response @{ id=$request.id; ok=$true; data=@{
+                        tree_verified=$true; fallback_reason=$null;
+                        is_password=$isPwd; scope=$null; target=$targetSpec;
+                        bounds=$relBounds; visible_label=$visLabel
+                    }}
+                    break
+                }
+                $resolvedScope = $null
+                $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
+                $cur = $hit
+                for ($depth = 0; $depth -lt 6 -and $null -eq $resolvedScope; $depth++) {
+                    try { $anc = $walker.GetParent($cur) } catch { break }
+                    if ($null -eq $anc -or (Test-SameElement $anc $root)) { break }
+                    $ancType = Get-ShortControlType $anc
+                    $ancId = Get-StableAutomationId $anc
+                    if ($ancId) {
+                        $tryScope = @{ control_type=$ancType; automation_id=$ancId }
+                        $m = @(Find-ScopedTargets $root $tryScope $targetSpec)
+                        if ($m.Count -eq 1 -and (Test-SameElement $m[0] $hit)) {
+                            $resolvedScope = $tryScope; break
+                        }
+                    }
+                    $candTexts = Get-ScopeCandidateTexts $anc ([string]$targetSpec.name)
+                    foreach ($txt in $candTexts) {
+                        $tryScope = @{ control_type=$ancType; has_text=$txt }
+                        if ($ancId) { $tryScope.automation_id = $ancId }
+                        $m = @(Find-ScopedTargets $root $tryScope $targetSpec)
+                        if ($m.Count -eq 1 -and (Test-SameElement $m[0] $hit)) {
+                            $resolvedScope = $tryScope; break
+                        }
+                    }
+                    $cur = $anc
+                }
+                if ($null -ne $resolvedScope) {
+                    Write-Response @{ id=$request.id; ok=$true; data=@{
+                        tree_verified=$true; fallback_reason=$null;
+                        is_password=$isPwd; scope=$resolvedScope; target=$targetSpec;
+                        bounds=$relBounds; visible_label=$visLabel
+                    }}
+                } else {
+                    $reason = if ($matches.Count -gt 1) { 'ambiguous_siblings' } else { 'unverifiable_selector' }
+                    Write-Response @{ id=$request.id; ok=$true; data=@{
+                        tree_verified=$false; fallback_reason=$reason;
+                        is_password=$isPwd; scope=$null; target=$targetSpec;
+                        bounds=$relBounds; visible_label=$visLabel
+                    }}
+                }
+            }
+            "locate_element" {
+                $script:ExpectedWindow = $null
+                if (-not (Refresh-TargetWindow)) { throw "Target window '$($script:App)' was not found." }
+                $loc = $request.locator
+                if ($null -eq $loc -or $null -eq $loc.target) { throw 'locate_element requires locator.target.' }
+                $timeoutMs = if ($null -ne $request.timeout_ms) { [int]$request.timeout_ms } else { 3000 }
+                if ($timeoutMs -lt 0) { $timeoutMs = 0 }
+                if ($timeoutMs -gt 30000) { $timeoutMs = 30000 }
+                $allowZero = [bool]$request.allow_zero
+                $deadline = [DateTime]::UtcNow.AddMilliseconds($timeoutMs)
+                $found = @()
+                do {
+                    if (-not (Refresh-TargetWindow)) { throw "Target window '$($script:App)' disappeared." }
+                    $root = [Windows.Automation.AutomationElement]::FromHandle($script:Hwnd)
+                    $found = @(Find-ScopedTargets $root $loc.scope $loc.target)
+                    if ($allowZero -and $found.Count -eq 0) { break }
+                    if (-not $allowZero -and $found.Count -eq 1) { break }
+                    if ($found.Count -gt 1) { break }
+                    if ([DateTime]::UtcNow -ge $deadline) { break }
+                    Start-Sleep -Milliseconds 150
+                } while ($true)
+                $rows = @($found | ForEach-Object { Format-LocatedMatch $_ })
+                Write-Response @{ id=$request.id; ok=$true; data=@{
+                    count=$rows.Count; matches=$rows;
+                    window_size=@(($script:Rect.Right - $script:Rect.Left), ($script:Rect.Bottom - $script:Rect.Top))
+                }}
             }
             "teardown" {
                 Write-Response @{ id=$request.id; ok=$true }

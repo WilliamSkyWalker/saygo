@@ -144,6 +144,25 @@ iOS 输入使用 XCUITest 的聚焦元素 `send_keys`，没有 Android UnicodeIM
 
 桌面模型连续三次观察失败或六次诊断/恢复决策后转人工接管；失败期间不能用旧图替代、在无观察资源上操作或宣称完成。
 
+## 操作录制与双模式回放
+
+`saygo record` 录制通过 Saygo 派发的会话操作，并可将其编译为两种产物：
+
+```sh
+saygo record start --session web --name checkout
+# 正常通过 saygo device / saygo task 执行观察与操作
+saygo record stop --session web
+# 导出为元素定位脚本（version: 2 .locator.json）或中文视觉 BDD 用例（.feature / .md）
+saygo record convert RECORDING_ID --target locator --out flow.locator.json
+saygo record convert RECORDING_ID --target visual-case --out cases/checkout.feature
+# 回放元素定位脚本：tree（元素树）、image（视觉定位）或 hybrid（先树后图）
+saygo replay flow.locator.json --mode tree --session web --input PASSWORD=demo-secret
+```
+
+也可以通过 `saygo record from-task TASK_ID` 将已有交互任务历史转为录制包。录制数据保存在 `$SAYGO_HOME_DIR/recordings/<rec_id>/`，密码框输入、`.env` / `_accounts.json` 凭据与邮箱会在落盘前自动脱敏为 `${PASSWORD}` / `${EMAIL}` 等占位符；被拒绝的候选动作不会写入有效步骤，`needs_review` 动作会隔离保存，待 `resolve` 核对后再决定保留或剔除。
+
+当前版本（1.0.4）已实现并在真实环境验收 **Windows**（UIA + MSAA 融合与 Win32 密码框检测）与 **浏览器 / Chrome**（Saygo Browser 扩展 1.0.1、Playwright CDP 及 Selenium 隔离 DOM 定位）；macOS、Android、iOS 的元素树定位尚未实现，`--mode tree` 预检会明确拒绝不支持的平台或仅暴露画布的不可定位步骤，不静默回退到旧坐标。
+
 ## 验收范围
 
 离线测试覆盖会话共享、坐标映射、资源归属、接管、去重及不确定动作；它们不能替代真机。历史 Playwright 本机页面、Windows 隔离窗口、macOS 原生面板和浏览器桥的实测范围分别记录在六端指南及[测试目录](testing/README.md)。

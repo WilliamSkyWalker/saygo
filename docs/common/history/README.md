@@ -7,6 +7,7 @@
 | 记录 | 范围 |
 | --- | --- |
 | [更新历史](CHANGELOG.md) | 各版本主要改动、迁移及历史发布状态 |
+| [1.0.4 发布与验证](release-1.0.4.md) | 新增操作录制（`saygo record`）与双模式回放（`saygo replay`），支持 Windows（UIA+MSAA）与 Chrome（扩展 1.0.1 + Playwright CDP）双目标编译（元素定位脚本 + 中文视觉 BDD 用例）；Windows 与 Chrome 真机零 Mock 闭环通过，扩展 1.0.1 提交商店审核 |
 | [1.0.3 发布与验证](release-1.0.3.md) | 原生支持 Google Antigravity (`agy`)、官网新增 Antigravity 入口、安装版 `saygo new/list` 模板打包与动态工作区解析及 Qoder 授权说明；PyPI/GitHub/官网同步，本机真实 `agy` 闭环通过，浏览器扩展保持 1.0.0 |
 | [1.0.2 发布与验证](release-1.0.2.md) | 全局/PEP 668 Python `saygo setup` 自动隔离、venv 依赖满足跳过、跨平台 `install.sh`/`install.ps1` 与托管 `saygo` CLI 启动器；PyPI/GitHub/官网同步，浏览器扩展保持 1.0.0 |
 | [1.0.1 发布与验证](release-1.0.1.md) | 局部画面保护、拒绝证据与用户升级选择；PyPI 已发布并核对公开 wheel/sdist 与 SHA256，扩展保持 1.0.0 |

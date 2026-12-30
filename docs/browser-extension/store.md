@@ -4,7 +4,7 @@
 
 ## 身份与状态
 
-商店名称 Saygo Browser，ID 为 ehomcchjfomfkcmbeinlcmpbaamdhfbo，[安装入口](https://chromewebstore.google.com/detail/ehomcchjfomfkcmbeinlcmpbaamdhfbo)。开发 ID 和 manifest key 不用于商店上传。扩展与 Python 运行时分别发布；本次提交目标为扩展 1.0.0，后台链接动作使用配套的 Saygo 1.0.0 运行时，桥协议仍为 1。定点滚动原有最低运行时为 Saygo 0.4.11。本页的版本目标不代表已上传、审核通过或用户已安装。
+商店名称 Saygo Browser，ID 为 ehomcchjfomfkcmbeinlcmpbaamdhfbo，[安装入口](https://chromewebstore.google.com/detail/ehomcchjfomfkcmbeinlcmpbaamdhfbo)。开发 ID 和 manifest key 不用于商店上传。扩展与 Python 运行时分别发布；本次提交目标为扩展 1.0.1，录制与元素树定位回放使用配套的 Saygo 1.0.4 运行时（1.0.0 的后台链接动作与逻辑选页继续保留），桥协议仍为 1。定点滚动原有最低运行时为 Saygo 0.4.11。本页的版本目标不代表已上传、审核通过或用户已安装。
 
 旧材料在 2026-10-03 记录 0.4.8 已公开、0.4.12 待审核；后续 [2026-10-12 发布记录](../common/history/release-0.4.16.md)记录 0.4.13 为 PUBLISHED。这些是历史证据，实际审核状态通过只读工作流查询，不以旧材料代替实时核对。
 
@@ -57,7 +57,7 @@ Saygo Browser 将现有浏览器标签页连接到本机 Saygo，让 AI 编程�
 
 单一用途为用户授权的浏览器操作与调试。权限理由：
 
-- debugger：截图、指针/键盘/滚轮、HTTP/WebSocket/SSE 观察，以及显式后台链接动作的有限坐标 URL 读取。后者使用 `DOM.getNodeForLocation`、`Page.createIsolatedWorld`、`DOM.resolveNode`、`Runtime.callFunctionOn` 与 `Runtime.releaseObjectGroup`；函数随扩展打包，最多检查八层祖先，只返回链接 URL 或错误，不返回 DOM 或文本，不执行点击处理器。CDP 操作有固定白名单，不接受外部脚本或通用 DOM 查询，需用户连接，释放后分离调试器。
+- debugger：截图、指针/键盘/滚轮、HTTP/WebSocket/SSE 观察、显式后台链接动作的有限坐标 URL 读取，以及 1.0.1 显式录制/回放时的固定隔离环境定位操作（`inspect_point` / `locate_element`）。前者使用 `DOM.getNodeForLocation`、`Page.createIsolatedWorld`、`DOM.resolveNode`、`Runtime.callFunctionOn` 与 `Runtime.releaseObjectGroup`，最多检查八层祖先，只返回链接 URL 或错误；后者使用 `Page.createIsolatedWorld` 与固定打包的隔离脚本读取有限控件属性（不读取输入框 `value`）或返回唯一匹配控件的视口边界框。CDP 操作有固定白名单，不接受外部脚本或通用 DOM 查询，需用户连接，释放后分离调试器。
 - tabs：发现 HTTP(S) 标签、读取 URL/标题、按用户请求选择/创建/导航/关闭，新页供显式选择。
 - storage：保存会话级浏览器身份和已释放标签，避免取消失效或旧 ID 误绑，不建广告画像。
 - nativeMessaging：与本机 com.saygo.browser host 交换分帧 JSON，不开放远控服务器。
@@ -71,7 +71,7 @@ Saygo Browser 将现有浏览器标签页连接到本机 Saygo，让 AI 编程�
 测试不需要 Saygo 账号或付款，使用干净浏览器配置与自有测试页：
 
 1. 准备 Python 3.10+、pipx、所选客户端 CLI，安装待审扩展包。
-2. 运行 `pipx install 'saygo-agent-control[mcp]==1.0.0'`，与待审的 1.0.0 扩展配套；提交审核前须先核验该 PyPI 版本可安装。
+2. 运行 `pipx install 'saygo-agent-control[mcp]==1.0.4'`，与待审的 1.0.1 扩展配套；提交审核前须先核验该 PyPI 版本可安装。
 3. 运行 `saygo setup --client codex --extension-id ehomcchjfomfkcmbeinlcmpbaamdhfbo`，按需换客户端；WSL 从 WSL 安装以准备 Windows host，macOS/Linux 在浏览器所在系统执行。
 4. 打开 https://example.com/，在扩展点击 Connect local bridge，检查已连接和测试页标题。测试商店 ID 时不要加载开发扩展。
 5. `saygo device connect --platform browser --session store-review --backend extension` 后 pages，再 `select-page PAGE_ID` 选择目标。

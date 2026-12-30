@@ -281,6 +281,22 @@ class BrowserPlatform(Platform):
     def open_target(self, target: str) -> None:
         self._driver.get(target)
 
+    def inspect_point(self, x: int, y: int) -> dict:
+        """Inspect the DOM control at viewport CSS coordinates on the Selenium page."""
+        from .browser_dom_locator import INSPECT_POINT_JS, normalize_inspect_result
+        data = self._driver.execute_script(f"return ({INSPECT_POINT_JS})(arguments[0]);", {"x": int(x), "y": int(y)})
+        return normalize_inspect_result(data or {})
+
+    def locate_element(self, tree_locator: dict, *, timeout_s: float = 3.0, allow_zero: bool = False) -> dict:
+        """Resolve a structured DOM tree locator on the Selenium page."""
+        from .browser_dom_locator import LOCATE_ELEMENT_JS, poll_locate
+        return poll_locate(
+            lambda payload: self._driver.execute_script(f"return ({LOCATE_ELEMENT_JS})(arguments[0]);", payload),
+            tree_locator,
+            timeout_s=timeout_s,
+            allow_zero=allow_zero,
+        )
+
     # --- Browser-specific actions ---
 
     def go_back(self) -> None:

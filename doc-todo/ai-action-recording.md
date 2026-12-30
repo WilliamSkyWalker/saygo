@@ -2,7 +2,7 @@
 
 [排期功能](README.md) · [统一操作](../docs/common/operations.md) · [BDD QA](../docs/common/qa.md)
 
-**状态：设计草案，开发排期与各端验收待定。**
+**状态：1.0.4 已实现并完成 Windows（UIA+MSAA）与 Chrome（扩展 1.0.1 + Playwright CDP）真机端到端验收；macOS / Android / iOS 元素树定位与多端响应式分支验收待后续迭代。命令入口见 [统一操作](../docs/common/operations.md#操作录制与双模式回放)。**
 
 首版只录制 AI 通过 Saygo 派发的操作。用户录制一次，在运行测试时选择图像识别或元素树识别。两种模式执行同一份脚本的动作、输入和预期结果。模式名暂拟为 `image` 和 `tree`，后者在 Web 上对应 DOM 模式。
 

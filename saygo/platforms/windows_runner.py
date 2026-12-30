@@ -148,6 +148,52 @@ class WindowsRunnerPlatform(Platform):
         """Read window evidence without capture, activation, or input."""
         return self._call("diagnose")
 
+    def inspect_point(self, x: int, y: int) -> dict:
+        """Inspect the UIA control at window-relative coordinates without side effects."""
+        data = self._call("inspect_point", x=int(x), y=int(y))
+        return {
+            "platform": "windows",
+            "tree_verified": bool(data.get("tree_verified")),
+            "fallback_reason": data.get("fallback_reason"),
+            "is_password": bool(data.get("is_password")),
+            "scope": data.get("scope"),
+            "target": data.get("target"),
+            "bounds": data.get("bounds"),
+            "visible_label": data.get("visible_label") or "",
+        }
+
+    def locate_element(
+        self,
+        tree_locator: dict,
+        *,
+        timeout_s: float = 3.0,
+        allow_zero: bool = False,
+    ) -> dict:
+        """Resolve a structured UIA tree locator inside the bound target window."""
+        if not isinstance(tree_locator, dict) or not isinstance(tree_locator.get("target"), dict):
+            err = LookupError("Invalid tree locator: missing target criteria")
+            err.dispatched = False
+            raise err
+        data = self._call(
+            "locate_element",
+            locator={"scope": tree_locator.get("scope"), "target": tree_locator["target"]},
+            timeout_ms=max(0, min(30000, int(round(timeout_s * 1000)))),
+            allow_zero=bool(allow_zero),
+        )
+        count = int(data.get("count") or 0)
+        matches = data.get("matches") or []
+        if allow_zero:
+            return {"count": count, "matches": matches, "match": matches[0] if count == 1 else None}
+        if count == 0:
+            err = LookupError(f"Element not found for tree locator: {tree_locator}")
+            err.dispatched = False
+            raise err
+        if count > 1:
+            err = LookupError(f"Ambiguous tree locator matched {count} elements; refusing to guess: {tree_locator}")
+            err.dispatched = False
+            raise err
+        return {"count": 1, "matches": matches, "match": matches[0]}
+
     def expect_window(self, observation):
         self._expected_window = {key: observation[key] for key in
                                  ("window_id", "process_id", "window_bounds") if key in observation}

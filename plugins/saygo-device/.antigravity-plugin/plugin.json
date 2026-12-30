@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "saygo-device",
   "displayName": "Saygo Device",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Visual control for phones, browser pages and desktop windows with shared sessions, durable tasks and human handoff.",
   "suggestedPrompts": [
     "Use Saygo to inspect my connected devices and help me operate a test application."

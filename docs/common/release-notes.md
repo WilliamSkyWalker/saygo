@@ -1,23 +1,27 @@
-# Saygo 1.0.3：支持 Google Antigravity (`agy`)、官网更新与打包目标模板修复
+# Saygo 1.0.4：Windows 与 Chrome 操作录制、元素定位回放及视觉用例生成
 
-Saygo 1.0.3 面向 PyPI（`saygo-agent-control==1.0.3`）、GitHub Release `v1.0.3` 与官网一键安装入口发布；浏览器扩展文件未变更，商店正式分发版本保持 `1.0.0`（`PUBLISHED` / 100%）。原生桌面安装包不在本轮发布范围内。
+Saygo 1.0.4 面向 PyPI（`saygo-agent-control==1.0.4`）与 GitHub Release `v1.0.4` 发布；配套浏览器扩展升级至 `1.0.1`，由发布流水线自动上传并提交 Chrome 网上应用店审核（实际商店分发以 Google 审核通过后为准，发布前可从 GitHub Release 获取开发/商店 ZIP）。原生桌面安装包不在本轮发布范围内。
 
 ## 行为变化
 
-- **原生支持 Google Antigravity（`agy` CLI / App / IDE）。** 在 `plugins/saygo-device/` 新增 `.antigravity-plugin/plugin.json` 与 `mcp_config.json`，与 Codex / Claude / Qoder 共享同一隔离 Python 运行时与设备操作 Skill。一键安装脚本与 `saygo setup` 新增 `--client agy`（兼容别名 `--client antigravity`，纳入 `auto` 自动探测与 `all` 全量安装），安装插件至 `~/.gemini/config/plugins/saygo-device`，仅在 `~/.gemini/antigravity-cli/settings.json` 的 `permissions.allow` 中写入 Saygo 范围规则 `mcp(saygo-device_saygo/*)` 与 `mcp(saygo/*)`，保留用户现有策略并支持干净卸载；开发安装 `scripts/install_development.py` 同步写入项目级 `.agents/mcp_config.json` 与 `.agents/skills/device/SKILL.md`。
-- **官网支持 Antigravity 快速接入。** 官网（`https://saygo.work/`）兼容工具栏与一键安装切换器新增 **Antigravity**（`--client agy`），同步更新中英文介绍与小屏自适应换行。
-- **安装版 `saygo new` / `saygo list` 动态工作区支持。** 将 `tests/_template` 公共模板文件打包进发布包（`saygo/_target_template`），并将 `saygo new`、`saygo list`、`saygo run`、`saygo probes` 与 MCP `list_targets` / `list_cases` 改为按当前工作目录动态解析 `tests/`，同时加强 `--force` 名称安全校验与原子替换。
-- **Qoder CLI 细粒度 Shell 授权提示。** 在 MCP 服务 `instructions`、`device_sessions` 描述、设备 Skill 与安装文档补充 `/allow Bash(saygo ...)` 项目级授权说明。
+- **新增操作录制与双目标编译（`saygo record`）。** 新增 `saygo record {start,stop,status,list,from-task,convert}`，录制经由 `saygo device` / `saygo task` 派发的操作、动作前后截图、高 DPI 标记裁剪图与控件定位信息（落盘于 `$SAYGO_HOME_DIR/recordings/<rec_id>/`），并支持编译为两类产物：
+  - **元素定位脚本（`--target locator`）**：生成 `version: 2` `.locator.json`（不落盘录制坐标），保留元素树定位条件（`locator.tree`）、视觉裁剪/语义描述（`locator.image`）及结果检查（`element_check`）。
+  - **中文视觉 BDD 用例（`--target visual-case`）**：自动合并连续点击输入与连续滚动，默认生成通过 `gherkin.parse_feature` 校验的 `# language: zh-CN` `.feature` 文件（亦支持 `--format md`、`--with-ref` 及可选视觉模型润色），零坐标、零 DOM ID。
+- **新增双模式/混合回放（`saygo replay`）。** 新增 `saygo replay <file> [--mode tree|image|hybrid] [--session ...] [--input KEY=VAL]`。`saygo workflow` 保持严格 `version: 1` 校验；`saygo replay` 使用 `version: 2` 引擎与静态预检（`tree` 模式派发前拦截缺少元素树定位器或仅暴露画布的步骤，运行中目标缺失或歧义明确报错，绝不静默回退到旧坐标），并支持 `${VAR}` 敏感输入注入。
+- **Windows 与 Chrome 真实控件定位能力。**
+  - **Windows（UIA + MSAA 融合）**：`windows_runner.ps1` / `desktop_win.py` 新增 `inspect_point` 与 `locate_element`，结合 UIA 与 MSAA `AccessibleObjectFromWindow`、Win32 `EM_GETPASSWORDCHAR` / `ES_PASSWORD` 检测、纯数字句柄 `AutomationId` 过滤及最内层业务容器消歧。
+  - **Chrome / 浏览器（扩展 1.0.1 + Playwright CDP + Selenium）**：`extensions/saygo-browser` 升至 `1.0.1`，新增固定隔离环境操作 `inspect_point` 与 `locate_element`（共享 `browser_dom_locator.py` 语义：支持 Shadow DOM、`<input type="password">` 与 `<canvas>` 识别、DFS 业务文本优先的最内层容器消歧及视口外 `scrollIntoView`）。同步更新公开隐私政策（`https://saygo.work/privacy.html`）披露该隔离定位操作。
+- **输入脱敏与不确定动作隔离。** 密码框输入、`.env` / `_accounts.json` 凭据与邮箱在落盘前自动替换为 `${PASSWORD}` / `${EMAIL}` 占位符；派发前被拒绝的候选动作不进入有效步骤，`needs_review` 动作隔离存放直至 `resolve` 核对后再决定保留或剔除。
 
 ## 升级与已有会话
 
-- **Antigravity 新接入（macOS / Linux / WSL）：** `curl -fsSL https://saygo.work/install.sh | sh -s -- --client agy`
-- **Antigravity 新接入（Windows PowerShell）：** `& ([scriptblock]::Create((irm https://saygo.work/install.ps1))) --client agy`
-- **已有托管安装或 `pipx` 升级：** 托管安装运行 `saygo update --apply`（新增接入 Antigravity 可运行 `saygo setup --client agy`）；`pipx` 安装运行 `pipx upgrade saygo-agent-control`，升级后重启 Agent 客户端。
-- **已有会话与浏览器扩展：** 会话、任务数据库与在线浏览器桥保持兼容；浏览器扩展保持 `1.0.0`，不主动断开在线 native host 或重载扩展。
+- **一键脚本托管安装升级：** 运行 `saygo update --apply`，升级后重启 Agent 客户端。
+- **`pipx` 安装升级：** 运行 `pipx upgrade saygo-agent-control`，升级后重启 Agent 客户端。
+- **浏览器扩展 1.0.1：** 扩展已随 `v1.0.4` 提交 Chrome 网上应用店审核；通过审核并由浏览器自动更新后即可在扩展后端使用录制与 `tree` 回放（升级 Python 运行时不会主动断开或重载现有扩展）。Playwright CDP 与 Windows 后端升级 Python 包后即可直接使用。
+- **已有会话与工作流：** 既有会话、`version: 1` `saygo workflow` 与浏览器桥协议（protocol 1）保持兼容。
 
 ## 验证范围与限制
 
-本地在 macOS arm64 / Python 3.15.2 / Node 26.14.0 完成安装器、更新、桥接与 CLI 单元测试、需求契约同步、MCP stdio 握手（2.3.0）、sdist→wheel 构建、`twine check --strict`、仓库外干净虚拟环境 `check_python_package.py`、`build_release.py` 白名单归档、官网静态与 DOM 矩阵检查，以及基于本机真实 `agy` CLI 与真实构建产物的零 Mock 端到端安装/验证/MCP 握手/卸载闭环。
+本版已完成离线单元测试、90 项浏览器扩展 JS 测试、638 条需求契约检查、MCP stdio 握手、sdist→wheel 构建与 `twine check --strict`、仓库外干净环境 `check_python_package.py` 与白名单归档检查；并在真实 Windows 11 x64 交互桌面会话完成零 Mock 端到端闭环（WinForms 真实窗口录制 → 双目标编译 → 窗口缩放及行序交换后 `tree` 回放 + 密码框脱敏 + 后台模式验证；Google Chrome 159 Playwright CDP 与 Chromium 161 真实加载 `extensions/saygo-browser` 扩展录制 → 双目标编译 → 跨尺寸/重排回放、Shadow DOM、密码框脱敏、画布严格模式预检拒绝及歧义拒绝）。
 
-原生 Windows、Linux 实机安装、Android/iOS 真机、Qoder IDE 与原生桌面包未在本轮新增实机验收；详见发布后归档的 `docs/common/history/release-1.0.3.md`。
+macOS、Android、iOS 的元素树定位尚未实现（`--mode tree` 预检会明确拒绝不支持的平台），原生桌面二进制包未在本轮发布。完整产物摘要、商店审核状态与验证明细见发布后归档的 `docs/common/history/release-1.0.4.md`。

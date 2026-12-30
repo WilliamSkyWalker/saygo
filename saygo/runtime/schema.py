@@ -5,12 +5,20 @@ import re
 
 NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 KINDS = {"observe", "action", "tool", "human", "check", "pages"}
+V2_KINDS = KINDS | {"locate_action", "element_check"}
+COORDINATE_ACTIONS = {
+    "tap", "double_click", "right_click", "hover",
+    "long_press", "scroll_at", "open_link_background", "swipe",
+}
 VISUAL = {"android", "ios", "browser", "mac", "windows"}
 
 
-def validate(workflow: dict) -> dict:
-    if not isinstance(workflow, dict) or workflow.get("version") != 1:
-        raise ValueError("workflow.version must be 1")
+def validate(workflow: dict, *, allow_v2: bool = False) -> dict:
+    allowed_versions = (1, 2) if allow_v2 else (1,)
+    if not isinstance(workflow, dict) or workflow.get("version") not in allowed_versions:
+        raise ValueError("workflow.version must be 1" + (" or 2" if allow_v2 else ""))
+    version = workflow["version"]
+    allowed_kinds = KINDS if version == 1 else V2_KINDS
     resources, steps = workflow.get("resources"), workflow.get("steps")
     if not isinstance(workflow.get("inputs", {}), dict):
         raise ValueError("inputs must be an object")
@@ -53,7 +61,7 @@ def validate(workflow: dict) -> dict:
         if not isinstance(step, dict) or not isinstance(step.get("id"), str):
             raise ValueError("every step needs an id")
         sid, kind = step["id"], step.get("kind")
-        if not NAME.fullmatch(sid) or sid in ids or not isinstance(kind, str) or kind not in KINDS:
+        if not NAME.fullmatch(sid) or sid in ids or not isinstance(kind, str) or kind not in allowed_kinds:
             raise ValueError(f"invalid/duplicate step id or kind: {sid}")
         ids.add(sid)
         if kind != "check":
@@ -61,7 +69,7 @@ def validate(workflow: dict) -> dict:
             if not isinstance(resource, str) or resource not in resources:
                 raise ValueError(f"{sid}: unknown resource")
             rkind = resources[resource]["kind"]
-            if kind in {"observe", "action", "human"} and rkind not in VISUAL:
+            if kind in {"observe", "action", "human", "locate_action", "element_check"} and rkind not in VISUAL:
                 raise ValueError(f"{sid}: requires a visual resource")
             if kind == "pages" and (rkind != "browser" or resources[resource].get("backend") == "selenium"):
                 raise ValueError(f"{sid}: pages requires a Playwright or extension browser resource")
@@ -69,6 +77,25 @@ def validate(workflow: dict) -> dict:
                 raise ValueError(f"{sid}: unknown database operation")
         if kind == "action" and (not isinstance(step.get("action"), dict) or "observation" not in step):
             raise ValueError(f"{sid}: action and observation are required")
+        if kind == "locate_action":
+            act = step.get("action")
+            if not isinstance(act, dict) or not isinstance(act.get("type"), str) or not act["type"]:
+                raise ValueError(f"{sid}: locate_action requires an action with type")
+            if act["type"] in COORDINATE_ACTIONS:
+                if any(k in act for k in ("x", "y", "x_pct", "y_pct", "x1", "y1", "x2", "y2")):
+                    raise ValueError(f"{sid}: locate_action must not hardcode raw coordinates")
+                loc = step.get("locator")
+                if not isinstance(loc, dict) or (loc.get("tree") is None and loc.get("image") is None):
+                    raise ValueError(f"{sid}: coordinate locate_action requires locator.tree or locator.image")
+        if kind == "element_check":
+            loc = step.get("locator")
+            if not isinstance(loc, dict) or (loc.get("tree") is None and loc.get("image") is None):
+                raise ValueError(f"{sid}: element_check requires locator")
+            expect = step.get("expect")
+            if expect not in {"visible", "not_visible", "text_contains"}:
+                raise ValueError(f"{sid}: element_check expect must be visible, not_visible, or text_contains")
+            if expect == "text_contains" and (not isinstance(step.get("text"), str) or not step["text"]):
+                raise ValueError(f"{sid}: element_check text_contains requires nonempty text")
         if kind == "human":
             if not isinstance(step.get("instructions"), str) or not step["instructions"].strip():
                 raise ValueError(f"{sid}: human instructions required")

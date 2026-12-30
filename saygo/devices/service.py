@@ -45,6 +45,10 @@ def _execute(args):
     submission_attempted = False
     dispatched = False
     after_observation = None
+    action_error = None
+    recorded_op_id = None
+    rec_op_id = getattr(args, "_operation_id", None) or f"op_{int(time.time() * 1000)}"
+    rec_req_id = getattr(args, "_request_id", None)
     supported = {"start", "stop", "pages", "select-page", "close-page", "new-page", "open", "scroll",
                  "navigate", "screenshot", "focus", "tap", "swipe", "input", "type-send", "key", "launch",
                  "capabilities", "diagnose", "wait", "act"}
@@ -147,6 +151,10 @@ def _execute(args):
             if not observation and before.get("window_id") is not None and callable(getattr(type(plat), "expect_window", None)):
                 plat.expect_window(before)
             _record(args.record, "dispatching", {"action": prepared, "before": before})
+            from saygo.recording import capture_before_dispatch
+            if capture_before_dispatch(serial, plat, prepared, before, operation_id=rec_op_id,
+                                       request_id=rec_req_id, semantic_hint=prepared.get("target")) is not None:
+                recorded_op_id = rec_op_id
             dispatched = True
             result = actions.dispatch(plat, prepared)
             _record(args.record, "dispatched", result)
@@ -162,6 +170,11 @@ def _execute(args):
             if before.get("window_id") is not None and callable(getattr(type(plat), "expect_window", None)):
                 plat.expect_window(before)
             _record(args.record, "dispatching", {"before": before, "action": prepared})
+            if cmd != "type-send":
+                from saygo.recording import capture_before_dispatch
+                if capture_before_dispatch(serial, plat, prepared, before, operation_id=rec_op_id,
+                                           request_id=rec_req_id, semantic_hint=prepared.get("target")) is not None:
+                    recorded_op_id = rec_op_id
 
         if cmd == "open":
             dispatched = True
@@ -245,6 +258,7 @@ def _execute(args):
         # type-send may already have focused the field or selected existing text.
         if cmd != "type-send" and getattr(exc, "dispatched", None) is False:
             dispatched = False
+        action_error = str(exc)
         error = {"ok": False, "error": str(exc), "error_type": type(exc).__name__,
                  "outcome": "uncertain" if dispatched else "not_dispatched",
                  "requires_observation": dispatched}
@@ -258,16 +272,31 @@ def _execute(args):
         return error
     finally:
         try:
+            final_after = after_observation
             if dispatched and plat is not None:
                 try:
                     if cmd in {"new-page", "select-page", "close-page"}:
                         _page_evidence(plat, serial, args.record, "after")
                     else:
                         # Reuse act's completed after-capture so journaling does not age it.
-                        _record(args.record, "after", after_observation if after_observation is not None
-                                else _shot(plat, None))
+                        final_after = after_observation if after_observation is not None else _shot(plat, None)
+                        _record(args.record, "after", final_after)
                 except Exception as exc:
                     _record(args.record, "observation_failed", {"error": str(exc)})
+            if recorded_op_id is not None:
+                try:
+                    from saygo.recording import finalize_after_dispatch
+                    finalize_after_dispatch(
+                        serial,
+                        recorded_op_id,
+                        dispatched=dispatched,
+                        uncertain=bool(dispatched and action_error is not None),
+                        after_obs=final_after,
+                        request_id=rec_req_id,
+                        error=action_error,
+                    )
+                except Exception:
+                    pass
         finally:
             ds.release_controller(plat)
 
@@ -342,9 +371,20 @@ def execute(command, session=None, *, preflight=None, **options):
                 raise ValueError('Mobile start requires an explicit device ID; use device connect for discovery')
             keys = sorted(set(keys + ['mobile:' + device_id]))
         if command == 'resolve':
-            return requests.resolve(session, options.get('request_id'), options.get('resolution'), options.get('note'))
+            res = requests.resolve(session, options.get('request_id'), options.get('resolution'), options.get('note'))
+            if res.get('resolved'):
+                from saygo.recording import resolve_recorded_action
+                resolve_recorded_action(
+                    session,
+                    options.get('request_id'),
+                    applied=(options.get('resolution') == 'applied'),
+                    note=options.get('note'),
+                )
+            return res
         if command == 'operations':
             return requests.list_operations(session)
+
+        request_id_for_record = options.get('request_id')
 
         def perform(operation_id):
             nonlocal record, requested
@@ -355,12 +395,15 @@ def execute(command, session=None, *, preflight=None, **options):
             record = root / (operation_id + ".jsonl")
             _record(record, "requested", {"command": command, "session": session or "default", "options": options})
             requested = True
-            result = _request(command, session, **{**options, 'record': record})
+            result = _request(command, session, **{**options, 'record': record,
+                                                   '_operation_id': operation_id,
+                                                   '_request_id': request_id_for_record})
             result.update(operation_id=operation_id, record=str(record))
             _record(record, "result", result)
             return result
         if command in MUTATING_COMMANDS:
             request_id = options.pop('request_id', None)
+            request_id_for_record = request_id
             return requests.run(session, request_id, {'command': command, 'options': {**REQUEST_DEFAULTS, **options}},
                                 keys, perform, before_dispatch=preflight)
         with resource_guard(keys, owner=requests.review_owner(keys)):

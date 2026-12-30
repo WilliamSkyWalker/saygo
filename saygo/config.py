@@ -76,6 +76,8 @@ DEFAULT_CONFIG = {
     # 可选：被测 App 的可执行文件路径 / 启动名（如 notepad / "C:\\Path\\app.exe"）。
     # 填了则 setup 时先启动它再找窗口；空则只在已开的窗口里按 WIN_APP 找。
     "WIN_LAUNCH": "",
+    # 可选：原生 Windows 跑测时启用后台 PowerShell/Win32 runner（PrintWindow + 窗口消息）。
+    "WIN_BACKGROUND": "false",
     # 实验性 / 开发中：Windows RDP（未来也用于统一远程桌面能力）
     # RDP_PASSWORD 是敏感值，只应存在 gitignored 的 .env 或环境变量中。
     "RDP_HOST": "",
@@ -293,6 +295,7 @@ def load_config() -> dict:
         "win": {
             "app": values["WIN_APP"],
             "launch": values["WIN_LAUNCH"],
+            "background": values.get("WIN_BACKGROUND", "false").lower() == "true",
         },
         "rdp": {
             "host": values["RDP_HOST"],

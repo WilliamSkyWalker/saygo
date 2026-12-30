@@ -122,6 +122,28 @@ class DesktopWinPlatform(DesktopPlatform):
         finally:
             reader.teardown()
 
+    def _uia_reader(self):
+        from .windows_runner import WindowsRunnerPlatform
+        reader = WindowsRunnerPlatform()
+        reader.setup({'win': {'app': self._app, 'process_id': self._process_id,
+                              'process_name': self.connection['process_name'],
+                              'window_id': str(self._primary_hwnd), 'background': True}})
+        return reader
+
+    def inspect_point(self, x: int, y: int) -> dict:
+        reader = self._uia_reader()
+        try:
+            return reader.inspect_point(x, y)
+        finally:
+            reader.teardown()
+
+    def locate_element(self, tree_locator: dict, *, timeout_s: float = 3.0, allow_zero: bool = False) -> dict:
+        reader = self._uia_reader()
+        try:
+            return reader.locate_element(tree_locator, timeout_s=timeout_s, allow_zero=allow_zero)
+        finally:
+            reader.teardown()
+
     def _set_dpi_aware(self) -> None:
         """把进程设为 Per-Monitor DPI aware，让截图/坐标/点击都落物理像素同一坐标系。
 
