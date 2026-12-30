@@ -35,6 +35,33 @@
 | `scripts/check_python_package.py <wheel>` + 独立 venv `saygo record/replay --help` | 干净环境包验收 | 仓库外独立 `venv` 安装 wheel、首次与重复 `--prepare-only` setup、插件 `doctor.py`、MCP 导入、版本核对（`1.0.4`）及 `saygo record --help` / `saygo replay --help` 全部通过 |
 | `scripts/build_release.py` + `publish_chrome_store.validate_package` | 发行归档白名单 | 生成 `saygo-1.0.4.zip`（214 项白名单文件，无 `.env`/`saygo.iml`/私有数据）、`install-saygo-1.0.4.py`（哈希锁定）及 `saygo-browser-1.0.1-{development,store}.zip`（store 包校验通过且不含 `key`） |
 
+## 已发布产物与状态
+
+标签 `v1.0.4` 指向提交 `90b5375544ccf6cc20a626ef3680a90bed586b00`（注解标签对象 `e362784d0a901ca530aa56fc0e0699469cc1635b`）。
+
+三项发布/部署工作流全部成功：
+
+- [官网 Cloudflare Pages 部署 #52711897547](https://github.com/WilliamSkyWalker/saygo/actions/runs/52711897547)：在打标前部署成功，实测 `https://saygo.work/privacy.html` 已包含 `1.0.1` 隔离定位操作（`inspect_point` / `locate_element`）披露；执行 `curl -fsSL https://saygo.work/install.sh | /bin/sh -s -- --check` 返回 `Latest Saygo: 1.0.4 (stable)`。
+- [Python package 发布流程 #52711997461](https://github.com/WilliamSkyWalker/saygo/actions/runs/52711997461)：成功发布至 PyPI。
+- [GitHub Release / 浏览器商店流程 #52711997460](https://github.com/WilliamSkyWalker/saygo/actions/runs/52711997460)：于 2026-12-30 08:28:59 UTC 正式公开 [GitHub Release v1.0.4](https://github.com/WilliamSkyWalker/saygo/releases/tag/v1.0.4)（非草稿、非预发布）；[商店作业 #163136417548](https://github.com/WilliamSkyWalker/saygo/actions/runs/52711997460/job/163136417548) 成功上传并提交浏览器扩展 `1.0.1`，Chrome Web Store v2 API 返回 `submitted.state = PENDING_REVIEW`（`1.0.1` 等待 Google 审核），商店当前正式分发版本仍为 `1.0.0`（`PUBLISHED` / 100%）。
+
+公开 [PyPI 1.0.4](https://pypi.org/project/saygo-agent-control/1.0.4/) 索引确认两个文件均未撤回，已公开下载并逐字节核对大小与 SHA256；GitHub Release 六个公开资产已全部下载并核对与 `SHA256SUMS` 一致：
+
+| 渠道 / 文件 | 字节数 | SHA256 |
+| --- | ---: | --- |
+| PyPI / `saygo_agent_control-1.0.4-py3-none-any.whl` | 1,286,527 | `e97f692c75087f6e8f205e395ce0b5c1aa43e37b5cb2b164259c089431bf4157` |
+| PyPI / `saygo_agent_control-1.0.4.tar.gz` | 691,769 | `42242da076a13c678c380267519c6356073ecff1ab1cc927e1892bc443d93eca` |
+| GitHub / `saygo-1.0.4.zip` | 811,847 | `fd588f3b7317afa3bcd259f33a648a458bab519411631db7d0eabfb1ea486b1c` |
+| GitHub / `install-saygo-1.0.4.py` | 47,652 | `9834f8e83e271f2e8569a2b3b417116caa0591ff396565476ac7c6363c3fd239` |
+| GitHub / `release-manifest.json` | 578 | `c22f8252a69f5040bb8f4b26093e5a7382ec19e643e19159afd75c68579e29eb` |
+| GitHub / `SHA256SUMS` | 369 | `ab8a2b05334cba031dfc89017f304405ac0701eafccb67060c4847438c5a0979` |
+| GitHub / `saygo-browser-1.0.1-development.zip` | 25,701 | `d3e1c143326a62334470815ea7e5066b1ecb1e1b871187d3c649a1fe472e89af` |
+| GitHub / `saygo-browser-1.0.1-store.zip` | 25,360 | `6537b90c44759680dcd4cd08a04a748dba892f1bb9264457fd50485f8dec2917` |
+
+## 本机用户环境状态
+
+发布完成后执行 `saygo update --apply` 检测到可用版本 `v1.0.4`，因当前存在活跃的 Agent MCP 会话，更新器按安全保护返回 `deferred`（`Close other Agent sessions and finish or cancel unfinished tasks before updating.`），未强行覆盖运行中的托管环境，亦未断开或重载在线浏览器扩展。本机托管安装当前保持 `1.0.3`；关闭活跃 Agent 会话后运行 `saygo update --apply` 即可平滑切至 `1.0.4`。
+
 ## 兼容性与限制
 
 - 既有会话、`version: 1` `saygo workflow` 与浏览器桥协议（protocol 1）保持兼容。
